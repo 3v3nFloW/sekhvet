@@ -20,6 +20,8 @@
 #import "SekhmetOrientation.h"
 #import "SekhmetSpine.h"
 #import "SekhmetDisplayPanel.h"
+#import "SekhmetTesthaken.h"   // SekhVet Paket EL: Versatz-Test
+#import <objc/runtime.h>       // SekhVet Paket EL: Merkstand je Fenster
 
 // In MPRController.m nicht oeffentlich deklariert, aber vorhanden.
 @interface MPRController (SekhVetHorosPrivat)
@@ -30,6 +32,144 @@ NSString* const SekhmetMPRDidChangeNotification = @"SekhmetMPRDidChangeNotificat
 NSString* const SekhmetMPRWLWWDidChangeNotification = @"SekhmetMPRWLWWDidChangeNotification"; // SekhVet Paket EC
 NSString* const SekhmetMPRLayoutDidChangeNotification = @"SekhmetMPRLayoutDidChangeNotification"; // SekhVet Paket EH
 BOOL SekhmetMPRSyncing = NO;
+
+// SekhVet Paket EL: MPR-Sync mit Versatz. 0 = absoluter Gleichlauf (oder aus); sonst die Runde, in der die
+// beteiligten Fenster ihre Lage gemerkt haben (nur Fenster mit einem Merkstand dieser Runde koppeln).
+static NSInteger SekhmetMPROffsetGeneration = 0;
+static NSInteger SekhmetMPROffsetCounter = 0;
+static char SekhmetELPoseKey;   // Merkstand je Fenster als Associated Object (eine Kategorie traegt keine Instanzvariablen)
+
+// Lage eines MPR-Fensters in mm im Patientenraum (Weltkoordinaten / factor), dazu sein Achsenkreuz:
+// M spaltenweise e0 e1 e2 = Normale Ansicht 1, Normale Ansicht 2 (orthogonalisiert), e0 x e1; C = Kameraposition
+// von Ansicht 1 = Fadenkreuzpunkt (Horos legt alle drei Positionen dorthin, computeCrossReferenceLines:).
+typedef struct { double P[3], F[3], U[3], nearC, farC, scale, amp, roll; } SekhmetELView;
+typedef struct { NSInteger gen; double M[9], C[3]; SekhmetELView v[3]; } SekhmetELPose;
+
+// 3x3 spaltenweise: M[ spalte*3 + zeile]
+static double elDot( const double a[3], const double b[3]) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+static void elCross( const double a[3], const double b[3], double o[3]) { double t[3] = { a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0] }; memcpy( o, t, sizeof t); }
+static double elNormalize( double v[3]) { double l = sqrt( elDot( v, v)); if( l > 0) { v[0] /= l; v[1] /= l; v[2] /= l; } return l; }
+static void elMulV( const double M[9], const double v[3], double o[3]) // o = M v
+{
+    double t[3]; for( int r = 0; r < 3; r++) t[r] = M[r]*v[0] + M[3+r]*v[1] + M[6+r]*v[2];
+    memcpy( o, t, sizeof t);
+}
+static void elMulTV( const double M[9], const double v[3], double o[3]) // o = M^T v
+{
+    double t[3]; for( int c = 0; c < 3; c++) t[c] = M[c*3]*v[0] + M[c*3+1]*v[1] + M[c*3+2]*v[2];
+    memcpy( o, t, sizeof t);
+}
+static void elRotate( const double v[3], const double axis[3], double ang, double o[3]) // Rodrigues, axis normiert
+{
+    double k[3], c = cos( ang), s = sin( ang), d = elDot( axis, v);
+    elCross( axis, v, k);
+    for( int i = 0; i < 3; i++) o[i] = v[i]*c + k[i]*s + axis[i]*d*(1-c);
+}
+static BOOL elFinite( const double *v, int n) { for( int i = 0; i < n; i++) if( !isfinite( v[i])) return NO; return YES; }
+
+// Lage eines Fensters lesen. NO = keine Kamera, Ansichten parallel oder nicht endlich (dann wird nicht gekoppelt).
+static BOOL sekhmetELRead( MPRController *c, SekhmetELPose *p)
+{
+    float f = [[[c sekhmetView: 0] vrView] factor];
+    if( !(f > 0)) return NO;
+    double n[3][3];
+    for( int i = 0; i < 3; i++)
+    {
+        MPRDCMView *v = [c sekhmetView: i];
+        Camera *cam = v.camera;
+        if( cam == nil || cam.position == nil || cam.focalPoint == nil || cam.viewUp == nil) return NO;
+        SekhmetELView *w = &p->v[i];
+        w->P[0] = cam.position.x / f; w->P[1] = cam.position.y / f; w->P[2] = cam.position.z / f;
+        w->F[0] = cam.focalPoint.x / f; w->F[1] = cam.focalPoint.y / f; w->F[2] = cam.focalPoint.z / f;
+        w->U[0] = cam.viewUp.x; w->U[1] = cam.viewUp.y; w->U[2] = cam.viewUp.z;
+        w->nearC = cam.clippingRangeNear / f; w->farC = cam.clippingRangeFar / f;
+        w->scale = cam.parallelScale / f; w->amp = v.angleMPR; w->roll = cam.rollAngle;
+        for( int k = 0; k < 3; k++) n[i][k] = w->F[k] - w->P[k];
+        if( !(elNormalize( n[i]) > 0) || !(elNormalize( w->U) > 0)) return NO;
+        if( !elFinite( w->P, 3) || !elFinite( w->F, 3) || !elFinite( w->U, 3) || !isfinite( w->scale) || !isfinite( w->amp)) return NO;
+    }
+    double e0[3] = { n[0][0], n[0][1], n[0][2] }, e1[3], e2[3];
+    double d = elDot( n[1], e0);
+    for( int k = 0; k < 3; k++) e1[k] = n[1][k] - d*e0[k];
+    if( elNormalize( e1) < 0.1) return NO;   // Ansicht 1 und 2 (fast) parallel: kein Achsenkreuz
+    elCross( e0, e1, e2);
+    memcpy( p->M, e0, sizeof e0); memcpy( p->M + 3, e1, sizeof e1); memcpy( p->M + 6, e2, sizeof e2);
+    memcpy( p->C, p->v[0].P, sizeof p->C);
+    return YES;
+}
+
+// Neue Lage von Fenster A, wenn Fenster B von seinem Merkstand b0 nach b gegangen ist (a0 = Merkstand von A).
+// Die Bewegung von B wird in B's eigenem Achsenkreuz gelesen und in A's Achsenkreuz wiederholt:
+//   Drehung   M_A = M_A0 (M_B0^T M_B),  also Q = M_A0 M_B0^T M_B M_A0^T fuer jeden Vektor von A
+//   Fadenkreuz C_A = C_A0 + M_A0 M_B0^T (C_B - C_B0)
+// Je Ansicht dazu, was B innerhalb der Ansicht geaendert hat: Verschiebung gegenueber dem Fadenkreuz, Drehung in der
+// Ebene (Aufwaertsvektor), Zoom (Faktor), Schichtdicke, Fadenkreuzwinkel angleMPR (Differenz). Spiegelung, Rotation
+// der Anzeige und WL/WW bleiben, wie A sie hat. Die Abbildung ist symmetrisch: sendet A, folgt B nach derselben Regel.
+static BOOL sekhmetELCompose( const SekhmetELPose *a0, const SekhmetELPose *b0, const SekhmetELPose *b, SekhmetELView out[3])
+{
+    double D[9], Q[9], T[9];
+    // D = M_B0^T M_B (Bewegung von B im eigenen Achsenkreuz)
+    for( int c = 0; c < 3; c++) elMulTV( b0->M, b->M + c*3, D + c*3);
+    // Q = M_A0 D M_A0^T: zuerst T = D M_A0^T (Spalte c = D * Zeile c von M_A0), dann Q = M_A0 T
+    for( int c = 0; c < 3; c++)
+    {
+        double row[3] = { a0->M[c], a0->M[3+c], a0->M[6+c] };
+        elMulV( D, row, T + c*3);
+    }
+    for( int c = 0; c < 3; c++) elMulV( a0->M, T + c*3, Q + c*3);
+
+    double dC[3], tmp[3], CA[3];
+    for( int k = 0; k < 3; k++) dC[k] = b->C[k] - b0->C[k];
+    elMulTV( b0->M, dC, tmp); elMulV( a0->M, tmp, dC);
+    for( int k = 0; k < 3; k++) CA[k] = a0->C[k] + dC[k];
+
+    for( int i = 0; i < 3; i++)
+    {
+        const SekhmetELView *va0 = &a0->v[i], *vb0 = &b0->v[i], *vb = &b->v[i];
+        SekhmetELView *o = &out[i];
+        // B's Punkt in B's Merkstand zurueckgerechnet: H_B^-1(y) = C_B0 + M_B0 M_B^T (y - C_B)
+        double y[3], back[3], dl[3], x[3];
+        for( int k = 0; k < 3; k++) y[k] = vb->P[k] - b->C[k];
+        elMulTV( b->M, y, tmp); elMulV( b0->M, tmp, back);
+        for( int k = 0; k < 3; k++) back[k] = back[k] + b0->C[k] - vb0->P[k];   // Aenderung innerhalb der Ansicht, Welt von B0
+        elMulTV( b0->M, back, dl); elMulV( a0->M, dl, x);                         // ... in die Welt von A0
+        for( int k = 0; k < 3; k++) x[k] = va0->P[k] + x[k] - a0->C[k];
+        elMulV( Q, x, x);
+        for( int k = 0; k < 3; k++) o->P[k] = CA[k] + x[k];                        // H_A
+        // Blickrichtung: die von A0, mitgedreht
+        double dir[3] = { va0->F[0]-va0->P[0], va0->F[1]-va0->P[1], va0->F[2]-va0->P[2] }, dirA[3];
+        elMulV( Q, dir, dirA);
+        for( int k = 0; k < 3; k++) o->F[k] = o->P[k] + dirA[k];
+        // Drehung in der Ebene: Winkel von U_B0 nach (U_B zurueckgerechnet) um die Normale von B0, auf U_A0 anwenden
+        double nB0[3] = { vb0->F[0]-vb0->P[0], vb0->F[1]-vb0->P[1], vb0->F[2]-vb0->P[2] }, nA0[3] = { dir[0], dir[1], dir[2] };
+        if( !(elNormalize( nB0) > 0) || !(elNormalize( nA0) > 0)) return NO;
+        double ub[3], u0[3], cr[3], ua[3];
+        elMulTV( b->M, vb->U, tmp); elMulV( b0->M, tmp, ub);
+        double p0 = elDot( vb0->U, nB0), p1 = elDot( ub, nB0);
+        for( int k = 0; k < 3; k++) { u0[k] = vb0->U[k] - p0*nB0[k]; ub[k] -= p1*nB0[k]; }
+        double psi = 0;
+        if( elNormalize( u0) > 1e-6 && elNormalize( ub) > 1e-6) { elCross( u0, ub, cr); psi = atan2( elDot( nB0, cr), elDot( u0, ub)); }
+        elRotate( va0->U, nA0, psi, ua);
+        elMulV( Q, ua, o->U);
+        if( elNormalize( o->U) <= 0) return NO;
+        o->scale = vb0->scale > 0 ? va0->scale * (vb->scale / vb0->scale) : va0->scale;
+        o->nearC = va0->nearC + (vb->nearC - vb0->nearC);
+        o->farC = va0->farC + (vb->farC - vb0->farC);
+        o->amp = va0->amp + (vb->amp - vb0->amp);
+        o->roll = va0->roll + (vb->roll - vb0->roll);
+        if( !elFinite( o->P, 3) || !elFinite( o->F, 3) || !elFinite( o->U, 3) || !isfinite( o->scale) || !(o->scale > 0)) return NO;
+    }
+    return YES;
+}
+
+@interface MPRController (SekhVetEL)
+- (BOOL) sekhmetOffsetPose:(SekhmetELPose*) p;   // NO = dieses Fenster gehoert nicht zur laufenden Versatz-Runde
+- (BOOL) sekhmetTakeOffsetSnapshot:(NSInteger) gen;
+- (NSArray*) sekhmetOffsetGroup;
+- (void) sekhmetStartOffsetSync;
+- (void) sekhmetApplyOffsetFrom:(const SekhmetELPose*) b withSnapshot:(const SekhmetELPose*) b0 ownSnapshot:(const SekhmetELPose*) a0;
++ (void) sekhmetRetakeOffsetSnapshots;
+@end
 
 @implementation MPRController (SekhVet)
 
@@ -98,7 +238,8 @@ BOOL SekhmetMPRSyncing = NO;
     }
     sekhmetHPApplied = YES; // SekhVet Paket O: ab jetzt darf dieses Fenster seinen Stand senden
     // Gleichlauf an: ein bereits offenes MPR derselben Studie gibt seinen Stand vor, damit nicht zwei Fenster mit verschiedener Lage starten
-    if( [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey])
+    // SekhVet Paket EL: nicht im Versatz-Modus - ein spaeter geoeffnetes Fenster bleibt dort frei, bis man erneut mit Versatz koppelt
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey] && SekhmetMPROffsetGeneration == 0)
     {
         for( NSWindow *w in [NSApp orderedWindows])
         {
@@ -163,18 +304,40 @@ BOOL SekhmetMPRSyncing = NO;
 // the notification is posted here and by the panel's checkbox; before, only the clicked toolbar item changed.
 - (IBAction) sekhmetToggleSync:(id) sender
 {
+    // SekhVet Paket EL: Option-Klick = mit Versatz koppeln (jedes Fenster behaelt seine jetzige Lage)
+    NSEvent *ev = [NSApp currentEvent];
+    [self sekhmetToggleSyncWithOffset: ev != nil && ([ev modifierFlags] & NSEventModifierFlagOption) != 0];
+}
+
+- (void) sekhmetToggleSyncWithOffset:(BOOL) offset // SekhVet Paket EL
+{
+    if( offset) { [self sekhmetStartOffsetSync]; return; }
     BOOL on = ![[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
+    if( SekhmetMPROffsetGeneration) on = NO;   // Paket EL: ein normaler Klick beendet die Versatz-Kopplung (aus), der naechste koppelt absolut
     [[NSUserDefaults standardUserDefaults] setBool: on forKey: SekhmetMPRSyncKey];
     [[NSNotificationCenter defaultCenter] postNotificationName: SekhmetMPRSyncSettingDidChangeNotification object: self];
-    if( on) [self sekhmetScheduleSyncBroadcast];
+    if( on)
+    {
+        // SekhVet Paket EL (Fund im Test): stand dieses Fenster noch auf seinem zuletzt empfangenen Stand, hielt die
+        // Echo-Sperre (Paket R) das Einschalten fuer ein Echo und schickte nichts - das andere Fenster blieb verschoben.
+        [sekhmetLastSyncFingerprint release]; sekhmetLastSyncFingerprint = nil;
+        [self sekhmetScheduleSyncBroadcast];
+    }
 }
 
 - (void) sekhmetSyncSettingDidChange:(NSNotification*) n
 {
+    // SekhVet Paket EL: jede Aenderung ausser dem Start der Versatz-Kopplung (Toolbar-Klick, Haken in Vet Tools > Display)
+    // beendet den Versatz-Modus; danach gilt wieder der absolute Gleichlauf, sofern der Schalter an ist.
+    if( [[n userInfo] objectForKey: @"offset"] == nil) SekhmetMPROffsetGeneration = 0;
     BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
+    BOOL offset = on && [self sekhmetOffsetPose: NULL];
     for( NSToolbarItem *item in [[[self window] toolbar] items])
         if( [[item itemIdentifier] isEqualToString: @"SekhmetMPRSync"])
+        {
             [item setImage: [NSImage imageNamed: on ? @"SyncLock.pdf" : @"Sync.pdf"]];
+            [item setLabel: offset ? NSLocalizedString( @"Offset Sync", nil) : NSLocalizedString( @"MPR-Sync", nil)];
+        }
 }
 
 - (BOOL) sekhmetHPApplied { return sekhmetHPApplied; } // SekhVet Paket O
@@ -186,6 +349,9 @@ BOOL SekhmetMPRSyncing = NO;
     [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(sekhmetBroadcastSync) object: nil];
     sekhmetSyncPending = NO;
     [sekhmetLastSyncFingerprint release]; sekhmetLastSyncFingerprint = [[self sekhmetCameraFingerprint] retain];
+    // SekhVet Paket EL: Hanging Protocol, gemerkte Lage oder Overlay-Neuaufbau haben dieses Fenster ohne Gleichlauf
+    // bewegt. Die Merkstaende aller gekoppelten Fenster neu nehmen, sonst springen die anderen beim naechsten Scrollen.
+    if( [self sekhmetOffsetPose: NULL]) [MPRController sekhmetRetakeOffsetSnapshots];
 }
 
 - (void) sekhmetScheduleSyncBroadcast
@@ -622,11 +788,19 @@ static BOOL sekhmetViewStateUsable( NSArray *views)
     if( sp == nil || mp == nil) return;
     if( [[self sekhmetFoRForPix: sp] isEqualToString: [self sekhmetFoRForPix: mp]] == NO) return;
 
+    // SekhVet Paket EL: im Versatz-Modus koppeln nur Fenster, die beim Option-Klick ihre Lage gemerkt haben
+    SekhmetELPose a0, b0, b;
+    BOOL offset = SekhmetMPROffsetGeneration != 0;
+    if( offset && ( ![self sekhmetOffsetPose: &a0] || ![src sekhmetOffsetPose: &b0] || !sekhmetELRead( src, &b))) return;
+
     SekhmetMPRSyncing = YES;
     BOOL srcLow = src.lowLOD; // Paket Q: waehrend des Ziehens im Absender auch hier grob rendern, sonst ruckelt der Mitlauf
     if( srcLow) lowLOD = YES;
     @try
     {
+        if( offset) [self sekhmetApplyOffsetFrom: &b withSnapshot: &b0 ownSnapshot: &a0];
+        else
+        {
         // VRView legt das Volumen im Patientenraum ab (setPixSource: SetUserMatrix mit den Richtungskosinus,
         // SetPosition mit dem Ursprung), skaliert mit factor = superSampling / pixelSpacingX. Die Kameras zweier
         // Serien desselben FoR sind also direkt vergleichbar; nur der Massstab ist umzurechnen, wenn die
@@ -661,6 +835,7 @@ static BOOL sekhmetViewStateUsable( NSArray *views)
             [dv restoreCamera];
             [dv updateViewMPR];
         }
+        }
     }
     @catch (NSException *e) { NSLog( @"SekhVet MPR sync: %@", e); }
     SekhmetMPRSyncing = NO;
@@ -674,6 +849,398 @@ static BOOL sekhmetViewStateUsable( NSArray *views)
 }
 
 @end
+
+#pragma mark - SekhVet Paket EL: MPR-Sync mit Versatz
+
+// 03.11.2026, am Patienten: Wirbelsaeule gebeugt und gestreckt als zwei Serien derselben Studie. Der absolute
+// Gleichlauf legt beide Fenster auf denselben Raumpunkt - bei verschiedener Lagerung zeigt der zwei verschiedene Wirbel.
+// Option-Klick auf "MPR-Sync": jedes Fenster merkt sich seine jetzige Lage, danach folgt jedes der Bewegung des anderen,
+// gelesen in dessen Achsen (sekhmetELCompose). Ein normaler Klick schaltet aus, der naechste koppelt wieder absolut.
+@implementation MPRController (SekhVetEL)
+
+- (BOOL) sekhmetOffsetPose:(SekhmetELPose*) p
+{
+    if( SekhmetMPROffsetGeneration == 0 || windowWillClose) return NO;
+    NSData *d = objc_getAssociatedObject( self, &SekhmetELPoseKey);
+    if( d.length != sizeof( SekhmetELPose)) return NO;
+    const SekhmetELPose *s = (const SekhmetELPose*) [d bytes];
+    if( s->gen != SekhmetMPROffsetGeneration) return NO;
+    if( p) memcpy( p, s, sizeof( SekhmetELPose));
+    return YES;
+}
+
+- (BOOL) sekhmetTakeOffsetSnapshot:(NSInteger) gen
+{
+    SekhmetELPose p;
+    memset( &p, 0, sizeof p);
+    BOOL ok = sekhmetELRead( self, &p);
+    p.gen = gen;
+    objc_setAssociatedObject( self, &SekhmetELPoseKey, ok ? [NSData dataWithBytes: &p length: sizeof p] : nil, OBJC_ASSOCIATION_RETAIN);
+    return ok;
+}
+
+- (NSArray*) sekhmetOffsetGroup   // dieses Fenster + alle MPR-Fenster mit gleichem Frame of Reference (wie beim absoluten Gleichlauf)
+{
+    NSMutableArray *a = [NSMutableArray arrayWithObject: self];
+    NSString *mine = [self sekhmetFoRForPix: [self sekhmetFirstPix]];
+    for( NSWindow *w in [NSApp windows])
+    {
+        id wc = [w windowController];
+        if( wc == self || [wc isKindOfClass: [MPRController class]] == NO) continue;
+        MPRController *c = (MPRController*) wc;
+        if( [c windowWillClose] || [c sekhmetHPApplied] == NO || [a containsObject: c]) continue;
+        if( [[c sekhmetFoRForPix: [c sekhmetFirstPix]] isEqualToString: mine]) [a addObject: c];
+    }
+    return a;
+}
+
+- (void) sekhmetStartOffsetSync
+{
+    if( windowWillClose) return;
+    NSArray *group = [self sekhmetOffsetGroup];
+    if( group.count < 2)
+    {
+        NSBeep();
+        NSLog( @"SekhVet MPR offset sync: no second MPR window of the same frame of reference - nothing to couple");
+        return;
+    }
+    NSInteger gen = ++SekhmetMPROffsetCounter;
+    for( MPRController *c in group)
+    {
+        // eine noch wartende Meldung eines Fensters ist harmlos: unveraendert seit dem Merkstand = Versatz 0
+        if( [c sekhmetTakeOffsetSnapshot: gen] == NO)
+        {
+            NSBeep();
+            NSLog( @"SekhVet MPR offset sync: camera of [%@] unusable - sync switched off", [[c window] title]);
+            SekhmetMPROffsetGeneration = 0;
+            [[NSUserDefaults standardUserDefaults] setBool: NO forKey: SekhmetMPRSyncKey];
+            [[NSNotificationCenter defaultCenter] postNotificationName: SekhmetMPRSyncSettingDidChangeNotification object: self];
+            return;
+        }
+    }
+    SekhmetMPROffsetGeneration = gen;
+    [[NSUserDefaults standardUserDefaults] setBool: YES forKey: SekhmetMPRSyncKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName: SekhmetMPRSyncSettingDidChangeNotification object: self
+                                                      userInfo: [NSDictionary dictionaryWithObject: [NSNumber numberWithBool: YES] forKey: @"offset"]];
+    NSLog( @"SekhVet MPR offset sync: %lu windows coupled with their current offset", (unsigned long) group.count);
+}
+
++ (void) sekhmetRetakeOffsetSnapshots
+{
+    NSInteger gen = SekhmetMPROffsetGeneration;
+    if( gen == 0) return;
+    for( NSWindow *w in [NSApp windows])
+    {
+        id wc = [w windowController];
+        if( [wc isKindOfClass: [MPRController class]] == NO || [(MPRController*) wc sekhmetOffsetPose: NULL] == NO) continue;
+        if( [(MPRController*) wc sekhmetTakeOffsetSnapshot: gen] == NO) NSLog( @"SekhVet MPR offset sync: [%@] left the coupling (camera unusable)", [w title]);
+    }
+}
+
+- (void) sekhmetApplyOffsetFrom:(const SekhmetELPose*) b withSnapshot:(const SekhmetELPose*) b0 ownSnapshot:(const SekhmetELPose*) a0
+{
+    SekhmetELView out[3];
+    if( !sekhmetELCompose( a0, b0, b, out)) { NSLog( @"SekhVet MPR offset sync: no usable result - this step not taken"); return; }
+    float fd = [[mprView1 vrView] factor];
+    if( !(fd > 0)) return;
+    for( int i = 0; i < 3; i++) [self sekhmetView: i].angleMPR = out[i].amp;   // Paket AX: Fadenkreuzwinkel vor dem ersten Update
+    for( int i = 0; i < 3; i++)
+    {
+        MPRDCMView *dv = [self sekhmetView: i];
+        Camera *dc = dv.camera;
+        if( dc == nil) continue;
+        float wl = dc.wl, ww = dc.ww;
+        dc.position = [Point3D pointWithX: out[i].P[0] * fd y: out[i].P[1] * fd z: out[i].P[2] * fd];
+        dc.focalPoint = [Point3D pointWithX: out[i].F[0] * fd y: out[i].F[1] * fd z: out[i].F[2] * fd];
+        dc.viewUp = [Point3D pointWithX: out[i].U[0] y: out[i].U[1] z: out[i].U[2]];
+        dc.parallelScale = out[i].scale * fd;
+        dc.rollAngle = out[i].roll;
+        dc.clippingRangeNear = out[i].nearC * fd;
+        dc.clippingRangeFar = out[i].farC * fd;
+        [dc setWLWW: wl :ww];
+        dc.forceUpdate = YES;
+        [dv restoreCamera];
+        [dv updateViewMPR];
+    }
+}
+
+@end
+
+#if SEKHVET_TESTHAKEN
+#pragma mark - SekhVet Paket EL: Testhaken SEKHVET_MPR_OFFSET_TEST=1 (zusammen mit SEKHVET_MPR_TEST=all)
+
+// Zwei MPR-Fenster derselben Studie. Ablauf: absolut koppeln, aus, in A Fadenkreuz drehen + verschieben (B darf nicht
+// folgen), Option-Klick (nichts springt), in B scrollen, in B drehen, in A scrollen, Kopplungsprobe, in B zoomen
+// (A folgt jeweils mit Versatz), Preset-Wechsel (Merkstand neu, weiter gekoppelt), in B scrollen, normaler Klick = aus
+// (A bleibt), normaler Klick = absolut (A springt auf B).
+// Gemessen wird die Beziehung der Lagen in mm, nicht das Bild: Drehung M_A M_B^T, Fadenkreuz-Verschiebung im
+// eigenen Achsenkreuz, Winkel- und Zoomdifferenz je Ansicht, dazu der Pixelabstand (Leitsatz 1: Messung stimmt).
+static NSArray *elCtl = nil;
+static int elStep = 0, elOK = 0, elRun = 0;
+static BOOL elWasOn = NO;
+static SekhmetELPose elA0, elB0, elRefA, elRefB;
+
+static double elMaxDiff( const double *a, const double *b, int n) { double m = 0; for( int i = 0; i < n; i++) m = MAX( m, fabs( a[i] - b[i])); return m; }
+static double elAngleDiff( double d) { d = fmod( d, 360.); if( d > 180) d -= 360; if( d < -180) d += 360; return fabs( d); } // Horos rechnet angleMPR mal als 375, mal als 15 Grad
+static double elTurn( const SekhmetELPose *p0, const SekhmetELPose *p) // Drehwinkel seit dem Merkstand in Grad (Spur von M0^T M)
+{
+    double tr = 0; for( int c = 0; c < 3; c++) tr += elDot( p0->M + c*3, p->M + c*3);
+    return acos( MAX( -1., MIN( 1., (tr - 1) / 2))) * 180. / M_PI;
+}
+
+static void elRel( const SekhmetELPose *a, const SekhmetELPose *b, double R[9]) // R = M_A M_B^T
+{
+    for( int c = 0; c < 3; c++) { double col[3] = { b->M[c], b->M[3+c], b->M[6+c] }; elMulV( a->M, col, R + c*3); }
+}
+
+@implementation MPRController (SekhVetELTest)
+
++ (MPRController*) elC:(int) i { return [elCtl objectAtIndex: i]; }
+
++ (BOOL) elPose:(int) i into:(SekhmetELPose*) p
+{
+    memset( p, 0, sizeof *p);
+    return sekhmetELRead( [self elC: i], p);
+}
+
++ (void) elCheck:(NSString*) what ok:(BOOL) ok detail:(NSString*) detail
+{
+    elRun++; if( ok) elOK++;
+    NSLog( @"SekhVet Offset-Sync Schritt %d: %@ (%@) -> %@", elStep, what, detail, ok ? @"OK" : @"FEHLER");
+}
+
++ (NSString*) elLabel:(int) i
+{
+    for( NSToolbarItem *item in [[[[self elC: i] window] toolbar] items])
+        if( [[item itemIdentifier] isEqualToString: @"SekhmetMPRSync"]) return [item label];
+    return @"(kein Knopf)";
+}
+
+// Gekoppelt mit Versatz = dieselbe Beziehung wie im Merkstand. Liefert die Abweichungen als Text, ok per Zeiger.
++ (NSString*) elRelationOK:(BOOL*) ok
+{
+    SekhmetELPose a, b;
+    if( ![self elPose: 0 into: &a] || ![self elPose: 1 into: &b]) { *ok = NO; return @"Kamera nicht lesbar / NaN"; }
+    double R0[9], R1[9];
+    elRel( &elA0, &elB0, R0); elRel( &a, &b, R1);
+    double dR = elMaxDiff( R0, R1, 9);
+    double dB[3], dBl[3], dBA[3], dA[3];
+    for( int k = 0; k < 3; k++) { dB[k] = b.C[k] - elB0.C[k]; dA[k] = a.C[k] - elA0.C[k]; }
+    elMulTV( elB0.M, dB, dBl); elMulV( elA0.M, dBl, dBA);
+    double dC = elMaxDiff( dA, dBA, 3);
+    double dAmp = 0, dZoom = 0;
+    for( int i = 0; i < 3; i++)
+    {
+        dAmp = MAX( dAmp, elAngleDiff( (a.v[i].amp - b.v[i].amp) - (elA0.v[i].amp - elB0.v[i].amp)));
+        dZoom = MAX( dZoom, fabs( (a.v[i].scale / b.v[i].scale) / (elA0.v[i].scale / elB0.v[i].scale) - 1));
+    }
+    *ok = dR < 1e-3 && dC < 0.05 && dAmp < 0.01 && dZoom < 1e-3;
+    return [NSString stringWithFormat: @"Weg B %.2f mm, Weg A %.2f mm, gedreht B %.2f / A %.2f Grad, Abw. Drehung %.5f, Fadenkreuz %.3f mm, Winkel %.3f Grad, Zoom %.4f",
+            sqrt( elDot( dB, dB)), sqrt( elDot( dA, dA)), elTurn( &elB0, &b), elTurn( &elA0, &a), dR, dC, dAmp, dZoom];
+}
+
++ (BOOL) elSame:(const SekhmetELPose*) p as:(const SekhmetELPose*) q detail:(NSString**) detail
+{
+    double d = 0, u = 0;
+    for( int i = 0; i < 3; i++) { d = MAX( d, elMaxDiff( p->v[i].P, q->v[i].P, 3)); u = MAX( u, elMaxDiff( p->v[i].U, q->v[i].U, 3)); }
+    *detail = [NSString stringWithFormat: @"Position %.4f mm, Aufwaerts %.5f", d, u];
+    return d < 0.01 && u < 1e-4;
+}
+
++ (void) elPixLog:(NSString*) phase
+{
+    for( int i = 0; i < 2; i++)
+    {
+        MPRDCMView *v = [[self elC: i] sekhmetView: 0];
+        DCMPix *p = [v curDCM];
+        NSLog( @"SekhVet Offset-Sync %@ [%@]: Pixelabstand %.4f x %.4f mm, Schichtdicke %.3f mm", phase, i ? @"B" : @"A",
+              [p pixelSpacingX], [p pixelSpacingY], [p sliceThickness]);
+    }
+}
+
++ (void) elScroll:(int) i view:(int) vi lines:(int) lines
+{
+    MPRDCMView *v = [[self elC: i] sekhmetView: vi];
+    [[v window] makeFirstResponder: v];
+    CGEventRef ce = CGEventCreateScrollWheelEvent( NULL, kCGScrollEventUnitLine, 1, lines);
+    NSEvent *ev = ce ? [NSEvent eventWithCGEvent: ce] : nil;
+    if( ev) [v scrollWheel: ev]; else NSLog( @"SekhVet Offset-Sync: SCROLLEN GRIFF NICHT (kein Ereignis)");
+    if( ce) CFRelease( ce);
+}
+
++ (void) elRotate:(int) i view:(int) vi degrees:(float) deg
+{
+    MPRDCMView *pv = [[self elC: i] sekhmetView: vi];
+    NSWindow *w = [pv window];
+    [w makeFirstResponder: pv];
+    int steps = MAX( 1, (int) ceil( fabs( deg) / 5.));   // wie Horos beim Ziehen: kleine Schritte (Paket AX, sonst NaN)
+    for( int st = 0; st < steps; st++) { [pv restoreCamera]; pv.angleMPR += deg / steps; [pv updateViewMPR]; }
+}
+
++ (void) elNext { elStep++; [self performSelector: @selector(elStepNow) withObject: nil afterDelay: 2.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; }
+
++ (void) sekhmetDebugOffsetSync
+{
+    NSMutableArray *a = [NSMutableArray array];
+    for( NSWindow *w in [NSApp windows])
+    {
+        id wc = [w windowController];
+        if( [wc isKindOfClass: [MPRController class]] && [(MPRController*) wc windowWillClose] == NO) [a addObject: wc];
+    }
+    if( a.count < 2) { NSLog( @"SekhVet Offset-Sync: nur %lu MPR-Fenster - der Test braucht zwei (SEKHVET_MPR_TEST=all)", (unsigned long) a.count); return; }
+    elCtl = [[a subarrayWithRange: NSMakeRange( 0, 2)] retain];
+    MPRController *A = [self elC: 0], *B = [self elC: 1];
+    if( ![[A sekhmetFoRForPix: [A sekhmetFirstPix]] isEqualToString: [B sekhmetFoRForPix: [B sekhmetFirstPix]]])
+    { NSLog( @"SekhVet Offset-Sync: A und B haben verschiedenen Frame of Reference - Test braucht zwei Serien derselben Studie"); return; }
+    elWasOn = [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
+    NSLog( @"SekhVet Offset-Sync: A = [%@], B = [%@], Schalter war %d", [[A window] title], [[B window] title], elWasOn);
+    // Ausgangslage: absolut gekoppelt, A uebernimmt B direkt
+    SekhmetMPROffsetGeneration = 0;
+    [[NSUserDefaults standardUserDefaults] setBool: YES forKey: SekhmetMPRSyncKey];
+    [[NSNotificationCenter defaultCenter] postNotificationName: SekhmetMPRSyncSettingDidChangeNotification object: B];
+    [A sekhmetSyncFromNotification: [NSNotification notificationWithName: SekhmetMPRDidChangeNotification object: B]];
+    elStep = 0; elOK = 0; elRun = 0;
+    [self elPixLog: @"Ausgangslage"];
+    [self elNext];
+}
+
++ (void) elStepNow
+{
+    MPRController *A = [self elC: 0], *B = [self elC: 1];
+    SekhmetELPose a, b;
+    NSString *t = nil;
+    BOOL ok = NO;
+    switch( elStep)
+    {
+        case 1:   // absolut gekoppelt
+        {
+            [self elPose: 0 into: &a]; [self elPose: 1 into: &b];
+            double dC = elMaxDiff( a.C, b.C, 3), dM = elMaxDiff( a.M, b.M, 9);
+            [self elCheck: @"absoluter Gleichlauf: A liegt wie B" ok: dC < 0.05 && dM < 1e-3 detail: [NSString stringWithFormat: @"Fadenkreuz %.3f mm, Achsen %.5f", dC, dM]];
+            [A sekhmetToggleSyncWithOffset: NO];   // normaler Klick: aus
+            [self elPose: 1 into: &elRefB];
+            [self elRotate: 0 view: 0 degrees: 20];
+            [self elScroll: 0 view: 0 lines: -4];
+            break;
+        }
+        case 2:   // aus: B folgt nicht
+        {
+            [self elPose: 1 into: &b];
+            BOOL off = ![[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
+            BOOL same = [self elSame: &b as: &elRefB detail: &t];
+            [self elCheck: @"Sync aus, A gedreht + gescrollt, B bleibt stehen" ok: off && same detail: [NSString stringWithFormat: @"Schalter aus %d, B: %@", off, t]];
+            [self elPose: 0 into: &a];
+            double R[9]; elRel( &a, &b, R);
+            NSLog( @"SekhVet Offset-Sync: Versatz A-B jetzt: Fadenkreuz %.2f mm, Drehung Spur %.4f (3 = gleich)", sqrt( pow( a.C[0]-b.C[0], 2) + pow( a.C[1]-b.C[1], 2) + pow( a.C[2]-b.C[2], 2)), R[0] + R[4] + R[8]);
+            [self elPose: 0 into: &elRefA]; [self elPose: 1 into: &elRefB];
+            [B sekhmetToggleSyncWithOffset: YES];   // Option-Klick in B
+            break;
+        }
+        case 3:   // Option-Klick: nichts springt, beide gekoppelt
+        {
+            [self elPose: 0 into: &a]; [self elPose: 1 into: &b];
+            NSString *ta = nil, *tb = nil;
+            BOOL sa = [self elSame: &a as: &elRefA detail: &ta], sb = [self elSame: &b as: &elRefB detail: &tb];
+            BOOL coupled = [A sekhmetOffsetPose: &elA0] && [B sekhmetOffsetPose: &elB0];
+            BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
+            NSString *la = [self elLabel: 0], *lb = [self elLabel: 1];
+            [self elCheck: @"Option-Klick: beide gekoppelt, nichts springt" ok: sa && sb && coupled && on
+                   detail: [NSString stringWithFormat: @"A %@; B %@; gekoppelt %d, Schalter %d, Knopf A \"%@\" B \"%@\"", ta, tb, coupled, on, la, lb]];
+            [self elPixLog: @"vor dem Scrollen"];
+            [self elScroll: 1 view: 0 lines: -5];
+            break;
+        }
+        case 4: case 5: case 6: case 7:
+        {
+            NSString *what[] = { @"in B Ansicht 1 gescrollt, A folgt mit Versatz", @"in B Fadenkreuz Ansicht 2 um 15 Grad gedreht, A folgt",
+                                 @"in A Ansicht 3 gescrollt, B folgt", @"Kopplungsprobe (jede Ansicht beider Fenster aktiv), Beziehung haelt" };
+            t = [self elRelationOK: &ok];
+            if( elStep == 4) [self elPixLog: @"nach dem Scrollen"];
+            [self elCheck: what[ elStep - 4] ok: ok detail: t];
+            if( elStep == 4) [self elRotate: 1 view: 1 degrees: 15];
+            if( elStep == 5) [self elScroll: 0 view: 2 lines: 3];
+            if( elStep == 6)
+                for( int i = 0; i < 2; i++)
+                    for( int v = 0; v < 3; v++)
+                    {
+                        MPRDCMView *mv = [[self elC: i] sekhmetView: v];
+                        [[mv window] makeFirstResponder: mv]; [mv restoreCamera]; [mv updateViewMPR];
+                    }
+            if( elStep == 7)
+            {
+                MPRDCMView *mv = [B sekhmetView: 0];
+                [[mv window] makeFirstResponder: mv];
+                [mv restoreCamera];
+                mv.camera.parallelScale *= 0.8f;   // Zoom in B Ansicht 1
+                mv.camera.forceUpdate = YES;
+                [mv restoreCamera]; [mv updateViewMPR];
+            }
+            break;
+        }
+        case 8:
+        {
+            t = [self elRelationOK: &ok];
+            [self elCheck: @"in B Ansicht 1 gezoomt, A zoomt im selben Verhaeltnis" ok: ok detail: t];
+            // Preset-Wechsel richtet beide Fenster ohne Gleichlauf neu aus: danach gilt die neue Lage als Versatz
+            [self elPose: 0 into: &elRefA]; [self elPose: 1 into: &elRefB];
+            NSString *uid = [[A viewer] studyInstanceUID];
+            NSInteger preset = [SekhmetOrientation presetForMPR: A] == 1 ? 2 : 1;
+            NSLog( @"SekhVet Offset-Sync: Preset %d -> %d", (int) [SekhmetOrientation presetForMPR: A], (int) preset);
+            [SekhmetOrientation setPresetOverride: preset forStudyUID: uid];
+            [SekhmetOrientation applyToAllViewersOfStudyUID: uid];
+            break;
+        }
+        case 9:
+        {
+            SekhmetELPose sa, sb;
+            [self elPose: 0 into: &a]; [self elPose: 1 into: &b];
+            BOOL coupled = [A sekhmetOffsetPose: &sa] && [B sekhmetOffsetPose: &sb];
+            NSString *ta = nil, *tb = nil, *ma = nil;
+            BOOL fa = coupled && [self elSame: &sa as: &a detail: &ta], fb = coupled && [self elSame: &sb as: &b detail: &tb];
+            BOOL moved = ![self elSame: &a as: &elRefA detail: &ma];
+            [self elCheck: @"Preset gewechselt: Fenster neu ausgerichtet, Merkstand neu genommen, weiter gekoppelt" ok: coupled && fa && fb && moved
+                   detail: [NSString stringWithFormat: @"gekoppelt %d, A bewegt (%@), Merkstand=Lage A %@ / B %@, Knopf \"%@\"", coupled, ma, ta, tb, [self elLabel: 0]]];
+            if( coupled) { elA0 = sa; elB0 = sb; }
+            [self elScroll: 1 view: 0 lines: -4];
+            break;
+        }
+        case 10:
+        {
+            t = [self elRelationOK: &ok];
+            [self elCheck: @"nach dem Preset-Wechsel in B gescrollt, A folgt mit dem neuen Versatz" ok: ok detail: t];
+            [B sekhmetToggleSyncWithOffset: NO];   // normaler Klick: aus
+            [self elPose: 0 into: &elRefA];
+            [self elScroll: 1 view: 0 lines: 4];
+            break;
+        }
+        case 11:
+        {
+            [self elPose: 0 into: &a];
+            BOOL off = ![[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey] && ![A sekhmetOffsetPose: NULL];
+            BOOL same = [self elSame: &a as: &elRefA detail: &t];
+            [self elCheck: @"normaler Klick: aus, B gescrollt, A bleibt" ok: off && same detail: [NSString stringWithFormat: @"aus %d, A: %@, Knopf A \"%@\"", off, t, [self elLabel: 0]]];
+            [B sekhmetToggleSyncWithOffset: NO];   // normaler Klick: absolut an, B gibt vor
+            break;
+        }
+        case 12:
+        {
+            [self elPose: 0 into: &a]; [self elPose: 1 into: &b];
+            double dC = elMaxDiff( a.C, b.C, 3), dM = elMaxDiff( a.M, b.M, 9);
+            BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey] && ![A sekhmetOffsetPose: NULL];
+            [self elCheck: @"normaler Klick: wieder absolut, A springt auf B" ok: on && dC < 0.05 && dM < 1e-3
+                   detail: [NSString stringWithFormat: @"an %d, Fadenkreuz %.3f mm, Achsen %.5f, Knopf \"%@\"", on, dC, dM, [self elLabel: 0]]];
+            [self elPixLog: @"Ende"];
+            [[NSUserDefaults standardUserDefaults] setBool: elWasOn forKey: SekhmetMPRSyncKey];
+            NSLog( @"SekhVet Offset-Sync ERGEBNIS %d/%d", elOK, elRun);
+            [elCtl release]; elCtl = nil;
+            return;
+        }
+    }
+    [self elNext];
+}
+
+@end
+#endif
 
 #pragma mark - SekhVet Paket CH: Curved MPR und Orthogonal MPR
 

@@ -38,8 +38,11 @@ enum { SekhmetListenerKeep = 0, SekhmetListenerNew = 1, SekhmetListenerSame = 2 
     Liefert ein Dictionary mit den Zaehlern je Gruppe ("nodes","listener",…), "backup" (Pfad) und "listenerRestart" (BOOL: Neustart noetig). */
 + (NSDictionary*) importFrom:(NSDictionary*) prefs domain:(NSString*) domain groups:(NSSet*) groups nodes:(NSArray*) selectedNodes listenerMode:(int) mode aeTitle:(NSString*) aet port:(NSString*) port overwrite:(BOOL) overwrite;
 + (NSString*) backupCurrentSettings;    // schreibt die eigenen Prefs als plist, liefert den Pfad (nil bei Fehler)
++ (NSString*) sourceDataDirFor:(NSDictionary*) prefs domain:(NSString*) domain;   // SekhVet Paket EQ: "Horos Data" / "OsiriX Data" der Quelle
++ (NSDictionary*) copyTemplatesFrom:(NSString*) src to:(NSString*) dst overwrite:(BOOL) overwrite backupDir:(NSString*) backupDir; // SekhVet Paket EQ: count, renamed, kept, replaced, missing
 - (IBAction) show:(id) sender;
 #if SEKHVET_TESTHAKEN
 + (void) debugImportFromEnvironment;    // SEKHVET_SETTINGS_IMPORT_TEST=<domain>:<listenerMode>[:<port>]
++ (void) debugTemplatesFromEnvironment; // SekhVet Paket EQ: SEKHVET_TEMPLATE_IMPORT_TEST=1
 #endif
 @end

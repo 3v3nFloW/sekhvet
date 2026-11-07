@@ -63,6 +63,7 @@
 #import "SekhmetDisplayPanel.h" // SekhVet
 #import "SekhmetSequenz.h" // SekhVet Paket CA: Sequenz-Plaketten
 #import "SekhmetWindowing.h" // SekhVet Paket AE
+#import "SekhmetToolbarMore.h" // SekhVet Paket EP: verdeckte Knoepfe als Streifen unter der Leiste
 #import "ViewerController.h"
 #import "BrowserController.h"
 #import "Wait.h"
@@ -6301,6 +6302,9 @@ static ViewerController *draggedController = nil;
     else if ([itemIdent isEqualToString: SekhmetOverlayToolbarItemIdentifier]) { // SekhVet Paket CJ: Serien ueberlagern
         [SekhmetUeberlagerung konfiguriereToolbarItem: toolbarItem viewer: self];
     }
+    else if ([itemIdent isEqualToString: SekhmetToolbarMoreItemIdentifier]) { // SekhVet Paket EP
+        [SekhmetToolbarMore configureToolbarItem: toolbarItem];
+    }
     else if ([itemIdent isEqualToString: SekhmetMPRSwapToolbarItemIdentifier]) { // SekhVet Paket BW-2: Double MPR tauschen
         [toolbarItem setLabel: NSLocalizedString( @"Swap", nil)];
         [toolbarItem setPaletteLabel: NSLocalizedString( @"Swap Windows (SekhVet)", nil)];
@@ -6798,7 +6802,8 @@ static ViewerController *draggedController = nil;
     // Required delegate method:  Returns the ordered list of items to be shown in the toolbar by default
     // If during the toolbar's initialization, no overriding values are found in the user defaults, or if the
     // user chooses to revert to the default items this set will be used
-    return [NSArray arrayWithObjects:	DatabaseWindowToolbarItemIdentifier,
+    return [NSArray arrayWithObjects:	SekhmetToolbarMoreItemIdentifier, // SekhVet Paket EP: ganz links, wird nie selbst verdeckt
+            	DatabaseWindowToolbarItemIdentifier,
             WindowsTilingToolbarItemIdentifier,
             SeriesPopupToolbarItemIdentifier,
             AnnotationsToolbarItemIdentifier,
@@ -6836,7 +6841,8 @@ static ViewerController *draggedController = nil;
 
 - (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *) toolbar
 {
-    NSMutableArray *array = [NSMutableArray arrayWithObjects: 	NSToolbarCustomizeToolbarItemIdentifier,
+    NSMutableArray *array = [NSMutableArray arrayWithObjects:	SekhmetToolbarMoreItemIdentifier, // SekhVet Paket EP
+                              	NSToolbarCustomizeToolbarItemIdentifier,
                              NSToolbarFlexibleSpaceItemIdentifier,
                              NSToolbarSpaceItemIdentifier,
                              NSToolbarSeparatorItemIdentifier,
@@ -8917,23 +8923,24 @@ static int avoidReentryRefreshDatabase = 0;
 - (void) showWindowTransition
 {
     NSScreen *screen = nil;
+    NSArray *nutzbar = [SekhmetDisplayPanel usableScreens];   // SekhVet Paket EK: not a screen left out with "Don't use this screen"
     
     switch( [[NSUserDefaults standardUserDefaults] integerForKey: @"MULTIPLESCREENS"])
     {
         default:
         case 0:		// use main screen only
-            screen = [[NSScreen screens] objectAtIndex:0];
+            screen = [nutzbar objectAtIndex:0];
             break;
             
         case 1:		// use second screen only
-            if( [[NSScreen screens] count] > 1)
-                screen = [[NSScreen screens] objectAtIndex:1];
+            if( [nutzbar count] > 1)
+                screen = [nutzbar objectAtIndex:1];
             else
-                screen = [[NSScreen screens] objectAtIndex:0];
+                screen = [nutzbar objectAtIndex:0];
             break;
             
         case 2:		// use all screens
-            screen = [[NSScreen screens] objectAtIndex:0];
+            screen = [nutzbar objectAtIndex:0];
             break;
     }
     
@@ -21335,7 +21342,7 @@ static float oldsetww, oldsetwl;
 {
     if( [[NSUserDefaults standardUserDefaults] boolForKey:@"ThreeDViewerOnAnotherScreen"])
     {
-        NSArray		*allScreens = [NSScreen screens];
+        NSArray		*allScreens = [SekhmetDisplayPanel usableScreens];   // SekhVet Paket EK
         
         for( id loopItem in allScreens)
         {

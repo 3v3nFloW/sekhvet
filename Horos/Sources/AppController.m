@@ -39,6 +39,9 @@
 #import "SystemConfiguration/SCDynamicStoreCopySpecific.h"
 #import "SekhmetTesthaken.h" // SekhVet: Testhaken nur mit Build-Flag SEKHVET_TESTHAKEN=1
 #import "SekhmetUpdate.h" // SekhVet Paket CB: Update-Pruefung gegen GitHub
+#import "SekhmetToolbarMore.h" // SekhVet Paket EP
+#import "SekhmetArchivExport.h" // SekhVet Paket ER: Archiv-Export
+#import "Anonymization.h" // SekhVet Paket ES: Testhaken
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ: Ueberlagern
 #include <CoreFoundation/CoreFoundation.h>
 #include <ApplicationServices/ApplicationServices.h>
@@ -3400,6 +3403,16 @@ static const NSTimeInterval SekhmetNotificationInterval = 10, SekhmetNotificatio
     [SekhmetStudienDB newStudyDatabaseFromFolder: sender];
 }
 
+- (IBAction) sekhmetToolbarMore:(id) sender // SekhVet Paket EP
+{
+    [SekhmetToolbarMore toggleForKeyWindow];
+}
+
+- (IBAction) sekhmetShowArchiveExport:(id) sender // SekhVet Paket ER
+{
+    [[SekhmetArchivExport shared] show: sender];
+}
+
 - (IBAction) sekhmetShowDisplayPanel:(id) sender
 {
     [[SekhmetDisplayPanel shared] showWindow: sender];
@@ -3507,6 +3520,53 @@ static void sekhmetRotateFrames( NSArray *ordered)
     [[SekhmetSettingsImport shared] show: sender];
 }
 
+// SekhVet Paket EM: the user manual PDFs ship in the app bundle (build phase "SekhVet Manuals"). A read-only copy is
+// opened, never the file in the bundle: Preview saving notes into it would break the code signature.
+- (NSString*) sekhmetManualCopy:(BOOL) german
+{
+    NSString *name = german ? @"SekhVet-Anleitung-DE" : @"SekhVet-Manual-EN";
+    NSString *src = [[NSBundle mainBundle] pathForResource: name ofType: @"pdf"];
+    if( src == nil) { NSLog( @"SekhVet manual %@.pdf missing in the app bundle", name); return nil; }
+    NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
+    NSString *dir = [NSTemporaryDirectory() stringByAppendingPathComponent: @"SekhVet Manuals"];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    [fm createDirectoryAtPath: dir withIntermediateDirectories: YES attributes: nil error: nil];
+    NSString *dst = [dir stringByAppendingPathComponent: [NSString stringWithFormat: @"%@ %@ (build %@).pdf", german ? @"SekhVet Anleitung" : @"SekhVet Manual",
+                                                           [info objectForKey: @"CFBundleShortVersionString"], [info objectForKey: @"CFBundleVersion"]]];
+    [fm removeItemAtPath: dst error: nil];
+    NSError *err = nil;
+    if( ![fm copyItemAtPath: src toPath: dst error: &err]) { NSLog( @"SekhVet manual copy failed: %@", err); return nil; }
+    [fm setAttributes: [NSDictionary dictionaryWithObject: [NSNumber numberWithShort: 0444] forKey: NSFilePosixPermissions] ofItemAtPath: dst error: nil];
+    return dst;
+}
+
+- (IBAction) sekhmetOpenManual:(id) sender // SekhVet Paket EM: tag 0 = English, 1 = German
+{
+    NSString *path = [self sekhmetManualCopy: [sender tag] == 1];
+    if( path == nil) { NSBeep(); return; }
+    [[NSWorkspace sharedWorkspace] openURL: [NSURL fileURLWithPath: path]];
+}
+
+#if SEKHVET_TESTHAKEN
+- (void) sekhmetDebugManuals // SekhVet Paket EM: SEKHVET_MANUAL_TEST=1 - menu entries and the copies, without opening Preview
+{
+    for( NSMenuItem *top in [[NSApp mainMenu] itemArray])
+        for( NSMenuItem *mi in [[top submenu] itemArray])
+            if( [mi action] == @selector(sekhmetOpenManual:))
+                NSLog( @"SekhVet Manual-Test: Menue \"%@\" > \"%@\" (tag %ld, Ziel %@)%@", [top title], [mi title], (long) [mi tag], [mi target] ? NSStringFromClass( [[mi target] class]) : @"Responder-Kette",
+                      [[NSApp helpMenu] isEqual: [top submenu]] ? @" [NSApp helpMenu]" : @"");
+    for( int de = 0; de < 2; de++)
+    {
+        NSString *p = [self sekhmetManualCopy: de == 1];
+        NSDictionary *a = p ? [[NSFileManager defaultManager] attributesOfItemAtPath: p error: nil] : nil;
+        NSString *head = p ? [[NSString alloc] initWithData: [[NSData dataWithContentsOfFile: p] subdataWithRange: NSMakeRange( 0, 5)] encoding: NSASCIIStringEncoding] : @"-";
+        NSLog( @"SekhVet Manual-Test: %@ -> %@ (%llu Bytes, Modus %o, Kopf %@)", de ? @"DE" : @"EN", p ? p : @"FEHLT", [a fileSize], (int) [a filePosixPermissions], head);
+    }
+    NSLog( @"SekhVet Manual-Test: Responder-Kette fuer sekhmetOpenManual: -> %@", NSStringFromClass( [[NSApp targetForAction: @selector(sekhmetOpenManual:)] class]));
+    NSLog( @"SekhVet Manual-Test fertig");
+}
+#endif
+
 - (void) sekhmetInstallMenu
 {
     NSMenu *sek = [[NSMenu alloc] initWithTitle: NSLocalizedString( @"Vet Tools", nil)]; // Paket F: App-Menue heisst SekhVet, darum eigener Name
@@ -3515,6 +3575,8 @@ static void sekhmetRotateFrames( NSArray *ordered)
     [[sek addItemWithTitle: NSLocalizedString( @"Opening Protocols (which series open)…", nil) action: @selector(sekhmetShowOpeningPanel:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket AU
     [[sek addItemWithTitle: NSLocalizedString( @"Apply Hanging Protocol to Open Viewers", nil) action: @selector(sekhmetApplyOrientation:) keyEquivalent: @""] setTarget: self];
     [[sek addItemWithTitle: NSLocalizedString( @"Display (Screen Area, Annotations, MPR)…", nil) action: @selector(sekhmetShowDisplayPanel:) keyEquivalent: @""] setTarget: self];
+    { NSMenuItem *mi = [sek addItemWithTitle: NSLocalizedString( @"Show Hidden Toolbar Buttons", nil) action: @selector(sekhmetToolbarMore:) keyEquivalent: @"t"]; // SekhVet Paket EP: Opt-Cmd-T
+      [mi setKeyEquivalentModifierMask: NSEventModifierFlagCommand | NSEventModifierFlagOption]; [mi setTarget: self]; }
     [[sek addItemWithTitle: NSLocalizedString( @"Swap / Rotate Windows (MPR with their 2D series, else 2D series)", nil) action: @selector(sekhmetSwapMPRWindows:) keyEquivalent: @"h"] setTarget: self]; // SekhVet Paket BW-2: Cmd-H
     // SekhVet Paket BW-2: Cmd-H belongs to the window swap (documented in the manual, 5.17) -- "Hide SekhVet" (MainMenu.xib) gives up the shortcut, "Hide Others" (Opt-Cmd-H) stays
     NSMenuItem *appItem = [[[NSApp mainMenu] itemArray] firstObject];
@@ -3535,6 +3597,7 @@ static void sekhmetRotateFrames( NSArray *ordered)
     [[sek addItemWithTitle: NSLocalizedString( @"Import Image / PDF as DICOM…", nil) action: @selector(sekhmetShowImport:) keyEquivalent: @""] setTarget: self];
     [[sek addItemWithTitle: NSLocalizedString( @"Import from Other Databases (Horos, OsiriX …)…", nil) action: @selector(sekhmetShowOtherDatabases:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BZ
     [[sek addItemWithTitle: NSLocalizedString( @"Import Settings from Horos / OsiriX…", nil) action: @selector(sekhmetShowSettingsImport:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket EI
+    [[sek addItemWithTitle: NSLocalizedString( @"Archive Studies to ZIP…", nil) action: @selector(sekhmetShowArchiveExport:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket ER
     [[sek addItemWithTitle: NSLocalizedString( @"New Study Database from Folder…", nil) action: @selector(sekhmetNewStudyDatabase:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket DR
     [sek addItem: [SekhmetDICOMweb sendMenuItemWithTitle: NSLocalizedString( @"Send Selected Studies via DICOMweb", nil)]]; // SekhVet Paket CH: je Knoten ein Eintrag
     [sek addItemWithTitle: NSLocalizedString( @"Rename Patient (DICOM)…", nil) action: @selector(sekhmetRenamePatient:) keyEquivalent: @""]; // SekhVet Paket BC: Ziel nil = Datenbankfenster ueber die Responder-Kette
@@ -3542,6 +3605,10 @@ static void sekhmetRotateFrames( NSArray *ordered)
     NSMenuItem *vetSettings = [sek addItemWithTitle: NSLocalizedString( @"Vet Settings", nil) action: nil keyEquivalent: @""];
     [vetSettings setSubmenu: [SekhmetEinstellungen menu]];
     [sek addItem: [NSMenuItem separatorItem]]; // SekhVet Paket F
+    NSMenuItem *manEN = [sek addItemWithTitle: NSLocalizedString( @"SekhVet Manual (English)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
+    [manEN setTarget: self]; [manEN setTag: 0];
+    NSMenuItem *manDE = [sek addItemWithTitle: NSLocalizedString( @"SekhVet Manual (German)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
+    [manDE setTarget: self]; [manDE setTag: 1];
     [[sek addItemWithTitle: NSLocalizedString( @"Send Feedback…", nil) action: @selector(feedback:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]]; // SekhVet Paket AZ
     [[sek addItemWithTitle: NSLocalizedString( @"Contribute to SekhVet…", nil) action: @selector(donate:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
     [[sek addItemWithTitle: NSLocalizedString( @"Dictate with VoiceInk (partner link)…", nil) action: @selector(voiceInk:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
@@ -3553,7 +3620,9 @@ static void sekhmetRotateFrames( NSArray *ordered)
     [SekhmetDICOMweb performSelector: @selector(startAutoRefreshIfConfigured) withObject: nil afterDelay: 20]; // SekhVet Paket DN: Auto-Refresh lief beim Beenden
     if( sekhvetTesthaken( "SEKHVET_SETTINGS_TEST") == NULL) [SekhmetEinstellungen performSelector: @selector(beimStart) withObject: nil afterDelay: 8]; // SekhVet Paket DZ: Sicherung, neue Vorgaben, Praxisordner
 #if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_MANUAL_TEST")) [self performSelector: @selector(sekhmetDebugManuals) withObject: nil afterDelay: 15]; // SekhVet Paket EM
     if( sekhvetTesthaken( "SEKHVET_IMPORT_TEST")) [SekhmetImport performSelector: @selector(debugImportFromEnvironment) withObject: nil afterDelay: 20]; // SekhVet: Headless-Test von Paket G
+    if( sekhvetTesthaken( "SEKHVET_IMPORT_UI_TEST")) [SekhmetImport performSelector: @selector(debugImportUIFromEnvironment) withObject: nil afterDelay: 25]; // SekhVet Paket EJ
     // SekhVet Paket EI: derselbe Eintrag auch unter File > Import, und der Erststart-Dialog (einmalig, nur ohne eigene Knoten)
     {
         NSMenu *fileMenu = [[[NSApp mainMenu] itemWithTitle: NSLocalizedString( @"File", nil)] submenu];
@@ -3563,7 +3632,14 @@ static void sekhmetRotateFrames( NSArray *ordered)
             [importMenu addItem: [NSMenuItem separatorItem]];
             [[importMenu addItemWithTitle: NSLocalizedString( @"Import Settings from Horos / OsiriX…", nil) action: @selector(sekhmetShowSettingsImport:) keyEquivalent: @""] setTarget: self];
         }
+        // SekhVet Paket ER: Archiv-Export hinter dem letzten "Export…"-Eintrag des File-Menues
+        NSInteger after = -1;
+        for( NSMenuItem *mi in [fileMenu itemArray]) if( [[mi title] hasPrefix: @"Export"]) after = [fileMenu indexOfItem: mi];
+        NSMenuItem *arch = [[NSMenuItem alloc] initWithTitle: NSLocalizedString( @"Archive Studies to ZIP…", nil) action: @selector(sekhmetShowArchiveExport:) keyEquivalent: @""];
+        [arch setTarget: self];
+        if( fileMenu) [fileMenu insertItem: arch atIndex: after >= 0 ? after + 1 : [fileMenu numberOfItems]];
     }
+    if( sekhvetTesthaken( "SEKHVET_TEMPLATE_IMPORT_TEST")) [SekhmetSettingsImport performSelector: @selector(debugTemplatesFromEnvironment) withObject: nil afterDelay: 12 inModes: @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]]; // SekhVet Paket EQ (vor dem if/else-if unten, das zusammengehoert)
     if( sekhvetTesthaken( "SEKHVET_SETTINGS_IMPORT_TEST")) [SekhmetSettingsImport performSelector: @selector(debugImportFromEnvironment) withObject: nil afterDelay: 12 inModes: @[ NSDefaultRunLoopMode, NSModalPanelRunLoopMode ]]; // auch waehrend eines Startdialogs
     else if( sekhvetTesthaken( "SEKHVET_SETTINGS_TEST") == NULL) [SekhmetSettingsImport performSelector: @selector(offerAtStartIfNeeded) withObject: nil afterDelay: 12];
     if( sekhvetTesthaken( "SEKHVET_STUDYDB_TEST")) [SekhmetStudienDB performSelector: @selector(debugFromEnvironment) withObject: nil afterDelay: 25]; // SekhVet Paket DR
@@ -3590,6 +3666,11 @@ static void sekhmetRotateFrames( NSArray *ordered)
     if( sekhvetTesthaken( "SEKHVET_OPENING_TEST")) [SekhmetOpening performSelector: @selector(debugOpeningFromEnvironment) withObject: nil afterDelay: 25]; // SekhVet Paket AU
     if( sekhvetTesthaken( "SEKHVET_RESLICE_TEST")) [SekhmetOrientation performSelector: @selector(debugResliceFromEnvironment) withObject: nil afterDelay: 45];
     if( sekhvetTesthaken( "SEKHVET_MPR_TEST")) [SekhmetOrientation performSelector: @selector(debugMPRFromEnvironment) withObject: nil afterDelay: 45];
+    if( sekhvetTesthaken( "SEKHVET_ICONSET_TEST")) [SekhmetDisplayPanel performSelector: @selector(debugIconSet) withObject: nil afterDelay: MAX( 40, atoi( sekhvetTesthaken( "SEKHVET_ICONSET_TEST")))]; // SekhVet Paket EO: Wert = Sekunden nach dem Start
+    if( sekhvetTesthaken( "SEKHVET_TOOLBAR_MORE_TEST")) [SekhmetToolbarMore performSelector: @selector(debugFromEnvironment) withObject: nil afterDelay: MAX( 50, atoi( sekhvetTesthaken( "SEKHVET_TOOLBAR_MORE_TEST")))]; // SekhVet Paket EP
+    if( sekhvetTesthaken( "SEKHVET_ARCHIVE_TEST")) [SekhmetArchivExport performSelector: @selector(debugFromEnvironment) withObject: nil afterDelay: 30]; // SekhVet Paket ER
+    if( sekhvetTesthaken( "SEKHVET_ZIP64_TEST")) [SekhmetArchivExport performSelector: @selector(debugZip64FromEnvironment) withObject: nil afterDelay: 10]; // SekhVet Paket ER
+    if( sekhvetTesthaken( "SEKHVET_ANONYMIZE_TEST")) [Anonymization performSelector: @selector(debugFromEnvironment) withObject: nil afterDelay: 30]; // SekhVet Paket ES
     if( sekhvetTesthaken( "SEKHVET_POINT_TEST")) [SekhmetOrientation performSelector: @selector(debugPointTest) withObject: nil afterDelay: 60]; // SekhVet Build 67
     if( sekhvetTesthaken( "SEKHVET_POINT_LIFETIME_TEST")) [SekhmetOrientation performSelector: @selector(debugPointLifetimeTest) withObject: nil afterDelay: 60]; // SekhVet Paket AM
     if( sekhvetTesthaken( "SEKHVET_DICOMWEB_LIST_TEST")) [[SekhmetDICOMweb shared] performSelector: @selector(debugLocalListFromEnvironment) withObject: nil afterDelay: 20]; // SekhVet Paket AM
@@ -4092,6 +4173,7 @@ static void sekhmetRotateFrames( NSArray *ordered)
 - (void) applicationWillFinishLaunching: (NSNotification *) aNotification
 {
     [SekhmetDisplayPanel applyAppearance]; // SekhVet Paket N: System/Hell/Dunkel vor dem ersten Fenster
+    [SekhmetDisplayPanel applyIconSet]; // SekhVet Paket EO: Pferdebilder in den Werkzeugleisten, wenn gewaehlt
     if( ![[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetZoomSyncMigrated"]) // SekhVet Paket P: Horos-Zoom-Gleichlauf einmalig aus (08.09.)
     {
         [[NSUserDefaults standardUserDefaults] setBool: NO forKey: @"syncZoomLevelMPR"];

@@ -14,6 +14,7 @@
 #import "DCMEncapsulatedPDF.h"
 #import "AppController.h" // SekhVet: COPYDATABASEMODE-Werte (always) fuer den Datenbank-Import
 #import "SekhmetRename.h" // SekhVet Paket CS: rawNameOfStudy: (PatientName with '^')
+#import "MyOutlineView.h"
 
 static SekhmetImport *sekhmetImport = nil;
 
@@ -22,6 +23,9 @@ static SekhmetImport *sekhmetImport = nil;
 - (void) prefillFromSelection;
 - (void) updateFilesLabel;
 - (void) setStatus:(NSString*) s;
+- (BOOL) attaching;
+- (void) relayout;
+- (void) clearPatientFields;
 @end
 
 @implementation SekhmetImport
@@ -52,7 +56,7 @@ static SekhmetImport *sekhmetImport = nil;
 
 - (id) init
 {
-    NSWindow *w = [[[NSWindow alloc] initWithContentRect: NSMakeRect( 0, 0, 600, 470)
+    NSWindow *w = [[[NSWindow alloc] initWithContentRect: NSMakeRect( 0, 0, 600, 260)
                                                styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
                                                  backing: NSBackingStoreBuffered defer: NO] autorelease];
     [w setTitle: NSLocalizedString( @"SekhVet — Image / PDF as DICOM", nil)];
@@ -62,6 +66,7 @@ static SekhmetImport *sekhmetImport = nil;
     if( self)
     {
         files = [[NSMutableArray alloc] init];
+        rows = [[NSMutableArray alloc] init];
         [self buildUI];
         [w center];
     }
@@ -70,7 +75,7 @@ static SekhmetImport *sekhmetImport = nil;
 
 - (void) dealloc
 {
-    [files release]; [attachStudyUID release]; [attachStudyTitle release];
+    [files release]; [rows release]; [attachStudyUID release]; [attachStudyTitle release];
     [super dealloc];
 }
 
@@ -96,79 +101,142 @@ static SekhmetImport *sekhmetImport = nil;
     return b;
 }
 
-- (void) buildUI
+// SekhVet Paket EJ: jede Zeile ist eine eigene View; relayout blendet sie ein und aus und passt die Fensterhoehe an
+- (NSView*) addRow:(float) h
 {
     NSView *cv = [[self window] contentView];
-    float W = [cv frame].size.width;
-    float y = [cv frame].size.height - 36;
+    NSView *r = [[[NSView alloc] initWithFrame: NSMakeRect( 0, 0, [cv frame].size.width, h)] autorelease];
+    [cv addSubview: r];
+    [rows addObject: r];
+    return r;
+}
 
-    filesLabel = [self label: @"" frame: NSMakeRect( 20, y, W - 40, 20) bold: YES];
-    [cv addSubview: filesLabel];
-    y -= 26;
-    NSButton *pick = [[[NSButton alloc] initWithFrame: NSMakeRect( 20, y - 4, 160, 28)] autorelease];
+- (BOOL) attaching
+{
+    return ([attachButton state] == NSControlStateValueOn && attachStudyUID.length);
+}
+
+- (void) relayout
+{
+    BOOL attach = [self attaching], pdf = NO;
+    for( NSString *p in files) if( [[[p pathExtension] lowercaseString] isEqualToString: @"pdf"]) pdf = YES;
+    BOOL hasStudy = (attachStudyUID.length > 0);
+    [attachRow setHidden: !hasStudy]; [newPatientRow setHidden: !hasStudy];
+    [studyInfoRow setHidden: !attach];
+    [patientRow setHidden: attach]; [birthRow setHidden: attach || !detailsOpen]; [studyRow setHidden: attach || !detailsOpen];    // fuer einen neuen Patienten genuegt der Name
+    [seriesRow setHidden: !attach && !detailsOpen];
+    [pdfRow setHidden: !pdf];
+    [idField setHidden: !detailsOpen]; [moreButton setHidden: detailsOpen];
+
+    float H = 24;
+    for( NSView *r in rows) if( [r isHidden] == NO) H += [r frame].size.height;
+
+    NSWindow *w = [self window];
+    NSRect old = [w frame], n = [w frameRectForContentRect: NSMakeRect( 0, 0, [[w contentView] frame].size.width, H)];
+    n.origin = NSMakePoint( old.origin.x, NSMaxY( old) - n.size.height);    // Oberkante bleibt stehen
+    [w setFrame: n display: YES];
+
+    float y = H - 12;
+    for( NSView *r in rows)
+    {
+        if( [r isHidden]) continue;
+        y -= [r frame].size.height;
+        [r setFrameOrigin: NSMakePoint( 0, y)];
+    }
+}
+
+- (void) buildUI
+{
+    float W = [[[self window] contentView] frame].size.width;
+
+    NSView *r = [self addRow: 34];
+    filesLabel = [self label: @"" frame: NSMakeRect( 20, 7, W - 200, 20) bold: YES];
+    [[filesLabel cell] setLineBreakMode: NSLineBreakByTruncatingMiddle];
+    [r addSubview: filesLabel];
+    NSButton *pick = [[[NSButton alloc] initWithFrame: NSMakeRect( W - 170, 3, 150, 28)] autorelease];
     [pick setTitle: NSLocalizedString( @"Choose files…", nil)]; [pick setBezelStyle: NSBezelStyleRounded]; [pick setFont: [NSFont systemFontOfSize: 12]];
     [pick setTarget: self]; [pick setAction: @selector(chooseFiles:)];
-    [cv addSubview: pick];
+    [r addSubview: pick];
 
-    y -= 40;
-    attachButton = [self checkbox: @"" frame: NSMakeRect( 20, y, W - 40, 18)];
-    [attachButton setTarget: self]; [attachButton setAction: @selector(attachChanged:)];
-    [cv addSubview: attachButton];
+    r = attachRow = [self addRow: 26];
+    attachButton = [NSButton radioButtonWithTitle: @"" target: self action: @selector(attachChanged:)];
+    [attachButton setFrame: NSMakeRect( 20, 4, W - 40, 18)]; [attachButton setFont: [NSFont systemFontOfSize: 12]];
+    [r addSubview: attachButton];
 
-    y -= 34;
-    [cv addSubview: [self label: NSLocalizedString( @"Patient:", nil) frame: NSMakeRect( 20, y + 2, 140, 20) bold: NO]];
-    nameField = [self field: NSMakeRect( 160, y, 250, 22) placeholder: NSLocalizedString( @"Last^First (Owner^Animal)", nil)];
-    idField = [self field: NSMakeRect( 420, y, 160, 22) placeholder: NSLocalizedString( @"Patient ID", nil)];
-    [cv addSubview: nameField]; [cv addSubview: idField];
+    studyInfoRow = [self addRow: 24];       // Studie und Datum: ein Patient hat oft mehrere Studien
+    studyInfoLabel = [self label: @"" frame: NSMakeRect( 40, 4, W - 60, 16) bold: NO];
+    [studyInfoLabel setFont: [NSFont systemFontOfSize: 11]]; [studyInfoLabel setTextColor: [NSColor secondaryLabelColor]];
+    [[studyInfoLabel cell] setLineBreakMode: NSLineBreakByTruncatingTail];
+    [studyInfoRow addSubview: studyInfoLabel];
 
-    y -= 32;
-    birthKnownButton = [self checkbox: NSLocalizedString( @"Birth date:", nil) frame: NSMakeRect( 20, y + 2, 140, 18)];
-    [cv addSubview: birthKnownButton];
-    birthPicker = [[[NSDatePicker alloc] initWithFrame: NSMakeRect( 160, y, 130, 24)] autorelease];
+    // Im Browser ist praktisch immer eine Studie markiert, das Bild kann trotzdem zu keiner gehoeren
+    r = newPatientRow = [self addRow: 28];
+    newPatientButton = [NSButton radioButtonWithTitle: NSLocalizedString( @"New patient (image does not belong to a study)", nil) target: self action: @selector(attachChanged:)];
+    [newPatientButton setFrame: NSMakeRect( 20, 6, W - 40, 18)]; [newPatientButton setFont: [NSFont systemFontOfSize: 12]];
+    [r addSubview: newPatientButton];
+
+    r = patientRow = [self addRow: 32];
+    [r addSubview: [self label: NSLocalizedString( @"Patient:", nil) frame: NSMakeRect( 20, 7, 140, 20) bold: NO]];
+    nameField = [self field: NSMakeRect( 160, 5, 250, 22) placeholder: NSLocalizedString( @"Last^First (Owner^Animal)", nil)];
+    idField = [self field: NSMakeRect( 420, 5, 160, 22) placeholder: NSLocalizedString( @"Patient ID (optional)", nil)];
+    [r addSubview: nameField]; [r addSubview: idField];
+    moreButton = [[[NSButton alloc] initWithFrame: NSMakeRect( 420, 1, 160, 30)] autorelease];
+    [moreButton setTitle: NSLocalizedString( @"More details…", nil)]; [moreButton setBezelStyle: NSBezelStyleRounded]; [moreButton setFont: [NSFont systemFontOfSize: 12]];
+    [moreButton setTarget: self]; [moreButton setAction: @selector(showDetails:)];
+    [r addSubview: moreButton];
+
+    r = birthRow = [self addRow: 32];
+    birthKnownButton = [self checkbox: NSLocalizedString( @"Birth date:", nil) frame: NSMakeRect( 20, 7, 140, 18)];
+    [r addSubview: birthKnownButton];
+    birthPicker = [[[NSDatePicker alloc] initWithFrame: NSMakeRect( 160, 5, 130, 24)] autorelease];
     [birthPicker setDatePickerStyle: NSDatePickerStyleTextField]; [birthPicker setDatePickerElements: NSDatePickerElementFlagYearMonthDay];
     [birthPicker setDateValue: [NSDate date]];
-    [cv addSubview: birthPicker];
-    [cv addSubview: [self label: NSLocalizedString( @"Sex:", nil) frame: NSMakeRect( 310, y + 2, 90, 20) bold: NO]];
-    sexPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 400, y - 2, 180, 26) pullsDown: NO] autorelease];
+    [r addSubview: birthPicker];
+    [r addSubview: [self label: NSLocalizedString( @"Sex:", nil) frame: NSMakeRect( 310, 7, 90, 20) bold: NO]];
+    sexPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 400, 3, 180, 26) pullsDown: NO] autorelease];
     [sexPopup addItemsWithTitles: [NSArray arrayWithObjects: NSLocalizedString( @"unknown", nil), @"M", @"F", @"O", nil]];
-    [cv addSubview: sexPopup];
+    [r addSubview: sexPopup];
 
-    y -= 32;
-    [cv addSubview: [self label: NSLocalizedString( @"Study description:", nil) frame: NSMakeRect( 20, y + 2, 140, 20) bold: NO]];
-    studyDescField = [self field: NSMakeRect( 160, y, 250, 22) placeholder: NSLocalizedString( @"e.g. photo documentation", nil)];
-    [cv addSubview: studyDescField];
-    [cv addSubview: [self label: NSLocalizedString( @"Date:", nil) frame: NSMakeRect( 420, y + 2, 50, 20) bold: NO]];
-    studyDatePicker = [[[NSDatePicker alloc] initWithFrame: NSMakeRect( 470, y, 110, 24)] autorelease];
+    r = studyRow = [self addRow: 32];
+    [r addSubview: [self label: NSLocalizedString( @"Study description:", nil) frame: NSMakeRect( 20, 7, 140, 20) bold: NO]];
+    studyDescField = [self field: NSMakeRect( 160, 5, 250, 22) placeholder: NSLocalizedString( @"e.g. thorax, photo documentation", nil)];
+    [r addSubview: studyDescField];
+    [r addSubview: [self label: NSLocalizedString( @"Date:", nil) frame: NSMakeRect( 420, 7, 50, 20) bold: NO]];
+    studyDatePicker = [[[NSDatePicker alloc] initWithFrame: NSMakeRect( 470, 5, 110, 24)] autorelease];
     [studyDatePicker setDatePickerStyle: NSDatePickerStyleTextField]; [studyDatePicker setDatePickerElements: NSDatePickerElementFlagYearMonthDay];
     [studyDatePicker setDateValue: [NSDate date]];
-    [cv addSubview: studyDatePicker];
+    [r addSubview: studyDatePicker];
 
-    y -= 32;
-    [cv addSubview: [self label: NSLocalizedString( @"Series description:", nil) frame: NSMakeRect( 20, y + 2, 140, 20) bold: NO]];
-    seriesDescField = [self field: NSMakeRect( 160, y, 250, 22) placeholder: NSLocalizedString( @"e.g. surgical photos", nil)];
-    [cv addSubview: seriesDescField];
-    [cv addSubview: [self label: NSLocalizedString( @"Modality:", nil) frame: NSMakeRect( 420, y + 2, 70, 20) bold: NO]];
-    modalityPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 490, y - 2, 90, 26) pullsDown: NO] autorelease];
+    r = seriesRow = [self addRow: 34];
+    [r addSubview: [self label: NSLocalizedString( @"Series description:", nil) frame: NSMakeRect( 20, 7, 140, 20) bold: NO]];
+    seriesDescField = [self field: NSMakeRect( 160, 5, 250, 22) placeholder: NSLocalizedString( @"e.g. surgical photos", nil)];
+    [r addSubview: seriesDescField];
+    [r addSubview: [self label: NSLocalizedString( @"Modality:", nil) frame: NSMakeRect( 420, 7, 70, 20) bold: NO]];
+    modalityPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 490, 3, 90, 26) pullsDown: NO] autorelease];
     [modalityPopup addItemsWithTitles: [NSArray arrayWithObjects: @"OT", @"XC", @"ES", @"DX", @"US", nil]];
     [modalityPopup setToolTip: NSLocalizedString( @"Modality of the images: OT other, XC photo (external camera), ES endoscopy", nil)];
-    [cv addSubview: modalityPopup];
+    [r addSubview: modalityPopup];
 
-    y -= 34;
-    pdfPagesButton = [self checkbox: NSLocalizedString( @"Write PDF pages as images (instead of Encapsulated PDF; for viewers without PDF display)", nil) frame: NSMakeRect( 20, y, W - 40, 18)];
-    [cv addSubview: pdfPagesButton];
+    r = pdfRow = [self addRow: 28];
+    pdfPagesButton = [self checkbox: NSLocalizedString( @"Write PDF pages as images (instead of Encapsulated PDF; for viewers without PDF display)", nil) frame: NSMakeRect( 20, 5, W - 40, 18)];
+    [r addSubview: pdfPagesButton];
 
-    y -= 50;
-    importButton = [[[NSButton alloc] initWithFrame: NSMakeRect( 20, y, 220, 30)] autorelease];
-    [importButton setTitle: NSLocalizedString( @"Import as DICOM", nil)]; [importButton setBezelStyle: NSBezelStyleRounded];
+    r = [self addRow: 46];
+    statusField = [self label: @"" frame: NSMakeRect( 20, 13, W - 260, 20) bold: NO];
+    [[statusField cell] setLineBreakMode: NSLineBreakByTruncatingTail];
+    [r addSubview: statusField];
+    NSButton *cancel = [[[NSButton alloc] initWithFrame: NSMakeRect( W - 230, 8, 100, 30)] autorelease];
+    [cancel setTitle: NSLocalizedString( @"Cancel", nil)]; [cancel setBezelStyle: NSBezelStyleRounded];
+    [cancel setKeyEquivalent: @"\033"];
+    [cancel setTarget: self]; [cancel setAction: @selector(cancelImport:)];
+    [r addSubview: cancel];
+    importButton = [[[NSButton alloc] initWithFrame: NSMakeRect( W - 120, 8, 100, 30)] autorelease];
+    [importButton setTitle: NSLocalizedString( @"Import", nil)]; [importButton setBezelStyle: NSBezelStyleRounded];
     [importButton setKeyEquivalent: @"\r"];
     [importButton setTarget: self]; [importButton setAction: @selector(importNow:)];
-    [cv addSubview: importButton];
-    statusField = [self label: @"" frame: NSMakeRect( 250, y + 6, W - 270, 20) bold: NO];
-    [cv addSubview: statusField];
+    [r addSubview: importButton];
 
-    y -= 30;
-    [cv addSubview: [self label: NSLocalizedString( @"Images → Secondary Capture (RGB), PDF → Encapsulated PDF. Target: INCOMING of the active database.", nil) frame: NSMakeRect( 20, y, W - 40, 20) bold: NO]];
-
+    [[self window] setAutorecalculatesKeyViewLoop: YES];
     [self updateFilesLabel];
     [self prefillFromSelection];
 }
@@ -191,6 +259,7 @@ static SekhmetImport *sekhmetImport = nil;
 {
     [attachStudyUID release]; attachStudyUID = nil;
     [attachStudyTitle release]; attachStudyTitle = nil;
+    detailsOpen = NO;
 
     id study = nil;
     @try
@@ -225,26 +294,46 @@ static SekhmetImport *sekhmetImport = nil;
         [studyDescField setStringValue: desc ? desc : @""];
         NSDate *date = [study valueForKey: @"date"];
         [studyDatePicker setDateValue: date ? date : [NSDate date]];
-        [attachButton setEnabled: YES];
         [attachButton setState: NSControlStateValueOn];
         [attachButton setTitle: [NSString stringWithFormat: NSLocalizedString( @"Attach to selected study: %@", nil), attachStudyTitle]];
+        NSString *when = date ? [NSDateFormatter localizedStringFromDate: date dateStyle: NSDateFormatterMediumStyle timeStyle: NSDateFormatterNoStyle] : @"";
+        [studyInfoLabel setStringValue: [NSString stringWithFormat: @"%@%@%@", desc ? desc : @"", (desc.length && when.length) ? @" · " : @"", when]];
     }
     else
     {
-        [attachButton setEnabled: NO];
         [attachButton setState: NSControlStateValueOff];
-        [attachButton setTitle: NSLocalizedString( @"Attach to selected study (no study selected in the browser)", nil)];
+        [self clearPatientFields];
     }
     [self attachChanged: nil];
 }
 
+// SekhVet Paket EJ: nichts vom vorigen Patienten stehen lassen, ein einzelnes Namensfeld wuerde das sonst verdecken
+- (void) clearPatientFields
+{
+    detailsOpen = NO;
+    [nameField setStringValue: @""]; [idField setStringValue: @""]; [studyDescField setStringValue: @""];
+    [birthKnownButton setState: NSControlStateValueOff]; [birthPicker setDateValue: [NSDate date]];
+    [sexPopup selectItemAtIndex: 0];
+    [studyDatePicker setDateValue: [NSDate date]];
+}
+
+- (IBAction) showDetails:(id) sender
+{
+    detailsOpen = YES;
+    [self relayout];
+}
+
 - (IBAction) attachChanged:(id) sender
 {
-    // Beim Anhaengen bleiben Patient und Studie wie in der Datenbank; nur Serie ist frei
-    BOOL attach = ([attachButton state] == NSControlStateValueOn && attachStudyUID.length);
-    [nameField setEnabled: !attach]; [idField setEnabled: !attach];
-    [birthKnownButton setEnabled: !attach]; [birthPicker setEnabled: !attach]; [sexPopup setEnabled: !attach];
-    [studyDescField setEnabled: !attach]; [studyDatePicker setEnabled: !attach];
+    if( sender == attachButton) { [self prefillFromSelection]; return; }    // Patient und Studie wie in der Datenbank
+    if( sender == newPatientButton)
+    {
+        [attachButton setState: NSControlStateValueOff];
+        [self clearPatientFields];
+        [[self window] makeFirstResponder: nameField];
+    }
+    [newPatientButton setState: [self attaching] ? NSControlStateValueOff : NSControlStateValueOn];
+    [self relayout];
 }
 
 #pragma mark - Aktionen
@@ -268,16 +357,34 @@ static SekhmetImport *sekhmetImport = nil;
     [self setStatus: nil];
     [self showWindow: nil];
     [[self window] makeKeyAndOrderFront: nil];
+    [[self window] makeFirstResponder: [self attaching] ? seriesDescField : nameField];
+}
+
+- (IBAction) cancelImport:(id) sender
+{
+    [files removeAllObjects];
+    [self updateFilesLabel];
+    [[self window] close];
+}
+
++ (BOOL) isConvertibleFile:(NSString*) p
+{
+    return [[self allExtensions] containsObject: [[p pathExtension] lowercaseString]] && [DicomFile isDICOMFile: p] == NO;
+}
+
++ (BOOL) containsConvertibleFile:(NSArray*) paths
+{
+    for( NSString *p in paths) if( [self isConvertibleFile: p]) return YES;
+    return NO;
 }
 
 // Drag&Drop und "Import > Files": Bilder und PDFs aus der Dateiliste herausnehmen und ueber den Dialog wandeln, Rest zurueckgeben
 + (NSMutableArray*) takeConvertibleFilesFrom:(NSArray*) paths
 {
     NSMutableArray *rest = [NSMutableArray array], *conv = [NSMutableArray array];
-    NSArray *exts = [self allExtensions];
     for( NSString *p in paths)
     {
-        if( [exts containsObject: [[p pathExtension] lowercaseString]] && [DicomFile isDICOMFile: p] == NO) [conv addObject: p];
+        if( [self isConvertibleFile: p]) [conv addObject: p];
         else [rest addObject: p];
     }
     if( conv.count) [[self shared] importPaths: conv];
@@ -294,11 +401,19 @@ static SekhmetImport *sekhmetImport = nil;
     NSString *dir = [targetDB incomingDirPath];
     if( dir.length == 0) { [self setStatus: NSLocalizedString( @"No active database", nil)]; return; }
 
-    BOOL attach = ([attachButton state] == NSControlStateValueOn && attachStudyUID.length);
+    BOOL attach = [self attaching];
     NSMutableDictionary *meta = [NSMutableDictionary dictionary];
     NSString *name = [[nameField stringValue] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
     NSString *pid = [[idField stringValue] stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-    if( name.length == 0 || pid.length == 0) { [self setStatus: NSLocalizedString( @"Patient name and patient ID are required", nil)]; return; }
+    if( attach == NO && name.length == 0) { [self setStatus: NSLocalizedString( @"Patient name is required", nil)]; [[self window] makeFirstResponder: nameField]; return; }
+    // SekhVet Paket EJ: ohne ID eine eindeutige vergeben. Nicht aus dem Namen ableiten: zwei Tiere namens Max wuerden sonst ein Patient,
+    // und eine leere ID fuehrt ein PACS alle ID-losen Patienten zusammen.
+    if( attach == NO && pid.length == 0)
+    {
+        NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease];
+        [f setLocale: [NSLocale localeWithLocaleIdentifier: @"en_US_POSIX"]]; [f setDateFormat: @"yyyyMMddHHmmss"];
+        pid = [@"IMP-" stringByAppendingString: [f stringFromDate: [NSDate date]]];
+    }
     [meta setObject: name forKey: @"patientsName"];
     [meta setObject: pid forKey: @"patientID"];
     if( [birthKnownButton state] == NSControlStateValueOn) [meta setObject: [birthPicker dateValue] forKey: @"patientsBirthdate"];
@@ -314,16 +429,20 @@ static SekhmetImport *sekhmetImport = nil;
 
     [importButton setEnabled: NO];
     [self setStatus: NSLocalizedString( @"Writing…", nil)];
-    int n = [SekhmetImport writeFiles: files meta: meta studyUID: studyUID seriesDescription: seriesDesc pdfAsPages: ([pdfPagesButton state] == NSControlStateValueOn) toDirectory: dir];
+    int failed = 0;
+    int n = [SekhmetImport writeFiles: files meta: meta studyUID: studyUID seriesDescription: seriesDesc pdfAsPages: ([pdfPagesButton state] == NSControlStateValueOn) toDirectory: dir failed: &failed];
     [importButton setEnabled: YES];
 
     if( n == 0) [self setStatus: NSLocalizedString( @"Nothing written — file unreadable? (console)", nil)];
     else
     {
-        [self setStatus: [NSString stringWithFormat: NSLocalizedString( @"%d DICOM file(s) written to INCOMING — importing now", nil), n]];
         if( targetDB != [DicomDatabase activeLocalDatabase]) [targetDB initiateImportFilesFromIncomingDirUnlessAlreadyImporting]; // SekhVet Paket DQ: the incoming timer only serves the active database
         [files removeAllObjects];
+        [seriesDescField setStringValue: @""];
         [self updateFilesLabel];
+        // SekhVet Paket EJ: fertig = Fenster zu, die Serie erscheint in der Datenbank; offen bleibt es nur mit einer Fehlermeldung
+        if( failed) [self setStatus: [NSString stringWithFormat: NSLocalizedString( @"%d DICOM file(s) written, %d source file(s) unreadable", nil), n, failed]];
+        else [[self window] close];
     }
 }
 
@@ -451,11 +570,12 @@ static SekhmetImport *sekhmetImport = nil;
     return ok;
 }
 
-+ (int) writeFiles:(NSArray*) paths meta:(NSDictionary*) meta studyUID:(NSString*) studyUID seriesDescription:(NSString*) seriesDesc pdfAsPages:(BOOL) pdfAsPages toDirectory:(NSString*) dir
++ (int) writeFiles:(NSArray*) paths meta:(NSDictionary*) meta studyUID:(NSString*) studyUID seriesDescription:(NSString*) seriesDesc pdfAsPages:(BOOL) pdfAsPages toDirectory:(NSString*) dir failed:(int*) failed
 {
+    if( failed) *failed = 0;
     if( paths.count == 0 || dir.length == 0 || studyUID.length == 0) return 0;
 
-    NSString *stamp = [NSString stringWithFormat: @"%.0f", [NSDate timeIntervalSinceReferenceDate]];
+    NSString *stamp = [NSString stringWithFormat: @"%.0f", [NSDate timeIntervalSinceReferenceDate] * 1000.];    // SekhVet Paket EJ: Millisekunden, zwei Laeufe in derselben Sekunde ueberschrieben sich sonst
     NSString *imageSeriesUID = [DCMObject newSeriesInstanceUID];
     DICOMExport *exporter = nil;
     int count = 0, index = 0, pdfSeries = 0;
@@ -463,6 +583,7 @@ static SekhmetImport *sekhmetImport = nil;
     for( NSString *path in paths)
     {
         NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        int countBefore = count;
         @try
         {
             NSString *ext = [[path pathExtension] lowercaseString];
@@ -501,6 +622,7 @@ static SekhmetImport *sekhmetImport = nil;
             }
         }
         @catch (NSException *e) { NSLog( @"SekhVet Import: exception %@ at file %d of %d", e.name, (int) [paths indexOfObject: path] + 1, (int) paths.count); }   // SekhVet Paket CS: no source paths in the log
+        if( failed && count == countBefore) (*failed)++;
         [exporter retain];      // ueberlebt den Pool, damit die Instanznummern weiterzaehlen
         [pool release];
         [exporter autorelease];
@@ -523,8 +645,120 @@ static SekhmetImport *sekhmetImport = nil;
     [meta setObject: @"XC" forKey: @"modality"];
     NSString *dir = [[DicomDatabase activeLocalDatabase] incomingDirPath];
     BOOL pages = (sekhvetTesthaken( "SEKHVET_IMPORT_TEST_PAGES") != NULL);
-    int n = [self writeFiles: paths meta: meta studyUID: [DCMObject newStudyInstanceUID] seriesDescription: @"Umgebungstest" pdfAsPages: pages toDirectory: dir];
+    int n = [self writeFiles: paths meta: meta studyUID: [DCMObject newStudyInstanceUID] seriesDescription: @"Umgebungstest" pdfAsPages: pages toDirectory: dir failed: NULL];
     NSLog( @"SekhVet Import-Test (Umgebung): %d von %d Datei(en) nach %@", n, (int) paths.count, dir);
+}
+
+// SekhVet Paket EJ: Dialog ohne Bildschirmaufnahme pruefen (screencapture scheitert per ssh an TCC): der Fensterinhalt geht als PNG nach ausgabeordner
+- (void) debugZustand:(NSString*) schritt nach:(NSString*) ordner
+{
+    NSView *cv = [[self window] contentView];
+    NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect: [cv bounds]];
+    [cv cacheDisplayInRect: [cv bounds] toBitmapImageRep: rep];
+    [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: [ordner stringByAppendingFormat: @"/%@.png", schritt] atomically: YES];
+    NSLog( @"SekhVet Import-UI %@: offen %d, Hoehe %.0f, Anhaengen %d, Wahlzeilen %d, Namenszeile %d, Details %d, Serienzeile %d, PDF-Zeile %d, Dateien %d, Fokus Serie %d, Status '%@'", schritt, [[self window] isVisible], [cv frame].size.height,
+          [self attaching], ![attachRow isHidden], ![patientRow isHidden], ![birthRow isHidden], ![seriesRow isHidden], ![pdfRow isHidden], (int) files.count, [[[self window] firstResponder] isKindOfClass: [NSText class]] && [(NSText*) [[self window] firstResponder] delegate] == (id) seriesDescField, [statusField stringValue]);
+}
+
++ (DicomStudy*) debugTeststudie:(DicomDatabase*) db name:(NSString*) name
+{
+    return [[db objectsForEntity: db.studyEntity predicate: [NSPredicate predicateWithFormat: @"name CONTAINS[c] %@ AND patientID BEGINSWITH 'IMP-'", name]] lastObject];
+}
+
++ (NSEvent*) debugTaste:(NSString*) zeichen fenster:(NSWindow*) w
+{
+    return [NSEvent keyEventWithType: NSEventTypeKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0 windowNumber: [w windowNumber] context: nil
+                          characters: zeichen charactersIgnoringModifiers: zeichen isARepeat: NO keyCode: 0];
+}
+
++ (void) debugImportUIFromEnvironment
+{
+    const char *env = sekhvetTesthaken( "SEKHVET_IMPORT_UI_TEST");
+    if( env == NULL || strlen( env) == 0) return;
+    NSArray *teile = [[NSString stringWithUTF8String: env] componentsSeparatedByString: @":"];
+    if( teile.count != 3) { NSLog( @"SekhVet Import-UI: erwartet a.jpg:b.pdf:ausgabeordner"); return; }
+    NSString *jpg = [teile objectAtIndex: 0], *pdf = [teile objectAtIndex: 1], *aus = [[teile objectAtIndex: 2] retain];
+    NSString *kaputt = [[aus stringByAppendingPathComponent: @"kaputt.jpg"] retain];
+    [[@"kein Bild" dataUsingEncoding: NSUTF8StringEncoding] writeToFile: kaputt atomically: YES];
+    SekhmetImport *s = [self shared];
+    BrowserController *b = [BrowserController currentBrowser];
+    DicomDatabase *db = [[DicomDatabase activeLocalDatabase] retain];
+
+    // Keine Markierung (nur bei leerer Datenbank moeglich): sofort das Namensfeld
+    NSString *testName = [[NSString stringWithFormat: @"UITest%d", (int) fmod( [NSDate timeIntervalSinceReferenceDate], 1000000)] retain];
+    MyOutlineView *ov = [b databaseOutline];
+    [ov setAllowsEmptySelection: YES]; [ov deselectAll: nil];
+    [s importPaths: [NSArray arrayWithObject: jpg]];
+    [s debugZustand: @"0-keine-markierung" nach: aus];
+    [ov setAllowsEmptySelection: NO];
+    [ov selectRowIndexes: [NSIndexSet indexSetWithIndex: 0] byExtendingSelection: NO];
+
+    // Studie markiert, Bild gehoert aber zu keiner: "New patient", nur Name
+    [s importPaths: [NSArray arrayWithObject: jpg]];
+    [s debugZustand: @"1-studie-markiert" nach: aus];
+    [s->newPatientButton performClick: nil];
+    [s debugZustand: @"1a-new-patient" nach: aus];
+    if( [s attaching]) { NSLog( @"SekhVet Import-UI: ABBRUCH, haengt noch an"); return; }
+    [s importNow: nil];
+    [s debugZustand: @"1b-ohne-namen" nach: aus];
+    [s->nameField setStringValue: [@"SekhVet^" stringByAppendingString: testName]];
+    [s importNow: nil];
+    [s debugZustand: @"2-nach-import-neuer-patient" nach: aus];
+
+    dispatch_after( dispatch_time( DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        DicomStudy *st = [self debugTeststudie: db name: testName];
+        NSLog( @"SekhVet Import-UI: Teststudie %@, ID %@, Serien %d", st ? @"da" : @"FEHLT", [st valueForKey: @"patientID"], (int) [[st valueForKey: @"series"] count]);
+        if( st == nil) return;
+        [b selectStudyWithObjectID: [st objectID]];
+        // Drop auf die Studienzeile: erst eine andere Zeile markieren, dann auf die Teststudie fallen lassen
+        NSInteger zeile = [ov rowForItem: st];
+        [ov selectRowIndexes: [NSIndexSet indexSetWithIndex: zeile == 0 ? 1 : 0] byExtendingSelection: NO];
+        NSRect rr = [ov rectOfRow: zeile];
+        [ov sekhmetSelectRowForFiles: [NSArray arrayWithObject: jpg] atPoint: NSMakePoint( NSMidX( rr), NSMidY( rr))];
+        NSLog( @"SekhVet Import-UI: Drop auf Zeile %d, markiert %d", (int) zeile, (int) [ov selectedRow]);
+        if( [ov selectedRow] != zeile) { NSLog( @"SekhVet Import-UI: ABBRUCH, Drop verfehlt"); return; }
+
+        [s importPaths: [NSArray arrayWithObject: jpg]];
+        [s debugZustand: @"3-kompakt" nach: aus];
+        [s->newPatientButton performClick: nil];
+        [s debugZustand: @"4-new-patient" nach: aus];
+        NSLog( @"SekhVet Import-UI: Name leer %d", [[s->nameField stringValue] length] == 0);
+        [s->attachButton performClick: nil];
+        [s debugZustand: @"4b-zurueck" nach: aus];
+        NSLog( @"SekhVet Import-UI: Name zurueck %d", [[s->nameField stringValue] length] > 0);
+
+        [s importPaths: [NSArray arrayWithObject: jpg]];
+        [[s window] performKeyEquivalent: [self debugTaste: @"\033" fenster: [s window]]];
+        [s debugZustand: @"5-nach-esc" nach: aus];
+
+        [s importPaths: [NSArray arrayWithObjects: jpg, kaputt, nil]];
+        [s importNow: nil];
+        [s debugZustand: @"6-eine-kaputte-datei" nach: aus];
+
+        [s importPaths: [NSArray arrayWithObjects: jpg, pdf, nil]];
+        [s debugZustand: @"7-mit-pdf" nach: aus];
+        [s->seriesDescField setStringValue: @"UI-Test"];
+        [[s window] performKeyEquivalent: [self debugTaste: @"\r" fenster: [s window]]];
+        [s debugZustand: @"8-nach-return" nach: aus];
+
+        dispatch_after( dispatch_time( DISPATCH_TIME_NOW, 12 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            for( id se in [[self debugTeststudie: db name: testName] valueForKey: @"series"])
+                NSLog( @"SekhVet Import-UI: Serie '%@' %@ Bilder %d", [se valueForKey: @"name"], [se valueForKey: @"modality"], (int) [[se valueForKey: @"images"] count]);
+            [s importPaths: [NSArray arrayWithObject: jpg]];
+            [s->newPatientButton performClick: nil];
+            [s debugZustand: @"9-new-patient-danach" nach: aus];
+            NSLog( @"SekhVet Import-UI: Name leer %d, ID leer %d", [[s->nameField stringValue] length] == 0, [[s->idField stringValue] length] == 0);
+            [s showDetails: nil];
+            [s debugZustand: @"10-more-details" nach: aus];
+            [s cancelImport: nil];
+            // Testdaten wieder weg
+            NSMutableArray *weg = [NSMutableArray array];
+            for( id se in [[self debugTeststudie: db name: testName] valueForKey: @"series"]) [weg addObjectsFromArray: [[se valueForKey: @"images"] allObjects]];
+            [b delObjects: weg];
+            NSLog( @"SekhVet Import-UI: %d Testbilder geloescht", (int) weg.count);
+            NSLog( @"SekhVet Import-UI: ENDE");
+        });
+    });
 }
 #endif // SEKHVET_TESTHAKEN
 

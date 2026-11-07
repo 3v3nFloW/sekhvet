@@ -17,6 +17,9 @@
 #import "DCMView.h"          // SekhVet Paket CD
 #import "ThumbnailsListPanel.h"     // SekhVet Paket EE: Breite der Miniaturen-Leiste
 #import "NSUserDefaults+OsiriX.h"  // SekhVet Paket EE: Bildschirme fuer Viewer
+#if SEKHVET_TESTHAKEN
+#import "DicomDatabase.h"           // SekhVet Paket EK: Testschritt "open"
+#endif
 #include <sys/sysctl.h> // SekhVet Paket AZ: Mac-Modell fuer die Feedback-Mail
 
 NSString* const SekhmetScreenAreasKey = @"SekhmetScreenAreas";
@@ -29,6 +32,7 @@ NSString* const SekhmetMPRSyncLayoutKey = @"SekhmetMPRSyncLayout"; // SekhVet Pa
 NSString* const SekhmetMPRSyncSettingDidChangeNotification = @"SekhmetMPRSyncSettingDidChangeNotification"; // SekhVet Paket CS
 NSString* const SekhmetTile3DWindowsKey = @"SekhmetTile3DWindows";
 NSString* const SekhmetAppearanceKey = @"SekhmetAppearance"; // SekhVet Paket N
+NSString* const SekhmetIconSetKey = @"SekhmetIconSet"; // SekhVet Paket EO
 NSString* const SekhmetModalityColorsKey = @"SekhmetModalityColors";
 NSString* const SekhmetROITextColorModeKey = @"SekhmetROITextColorMode";
 NSString* const SekhmetROITextColorKey = @"SekhmetROITextColor";
@@ -88,6 +92,7 @@ static SekhmetDisplayPanel *sekhmetDisplayPanel = nil;
 // Paket CS stored them under "id<NSScreenNumber>" and the index; those two keys are read once more, for the first
 // workplace after the update, and then left alone.
 
+static const NSInteger SekhmetAreaPopupLeftOut = 99;   // SekhVet Paket EK: tag of "Don't use this screen" in the popups
 static BOOL sekhmetWorkplacePending = YES;   // until the workplace is recognised (start, screen change): moves of the DB window are macOS rearranging, not the user
 static NSString *sekhmetMonitorSignature = nil;
 static NSArray *sekhmetMonitorCache = nil;
@@ -277,8 +282,61 @@ static NSArray *sekhmetMonitorCache = nil;
 + (void) setMode:(NSInteger) mode forScreen:(NSScreen*) screen
 {
     if( [self monitorKeyForScreen: screen] == nil) return;
+    if( [self screenIsLeftOut: screen]) [[NSUserDefaults standardUserDefaults] screen: screen setIsUsedForViewers: YES];   // SekhVet Paket EK: an area for it brings the monitor back; the callers tile
     [self storeValue: [NSNumber numberWithInteger: mode] forScreen: screen defaultsKey: SekhmetScreenAreasKey];
     if( sekhmetDisplayPanel) [sekhmetDisplayPanel loadFromDefaults];
+}
+
+// SekhVet Paket EK: "Don't use this screen". The Horos list of screens without viewers decides, whichever way it was
+// set (Preferences > Viewers, this panel). When it holds every screen, viewerScreens falls back to all of them, so then
+// none counts as left out: the laptop alone can carry such a list from a time with a second monitor.
++ (BOOL) screenIsLeftOut:(NSScreen*) screen
+{
+    NSArray *benutzt = [[NSUserDefaults standardUserDefaults] screensUsedForViewers];
+    return screen && benutzt.count > 0 && ![benutzt containsObject: screen];
+}
+
++ (NSArray*) usableScreens   // [NSScreen screens] in its own order, without the left-out ones
+{
+    NSArray *benutzt = [[NSUserDefaults standardUserDefaults] screensUsedForViewers];
+    return benutzt.count ? benutzt : [NSScreen screens];
+}
+
+// Everything except viewers, which tiling takes along. A window dragged there by hand afterwards is left alone: the
+// database window keeps its place per workplace, so a moved one comes back on the next recognition by itself.
++ (void) moveWindowsOffLeftOutScreens:(BOOL) auchDatenbank
+{
+    NSScreen *ziel = [[self usableScreens] firstObject];
+    NSWindow *db = [self databaseWindow];
+    if( ziel == nil) return;
+    for( NSWindow *w in [NSApp windows])
+    {
+        if( ![w isVisible] || [w isMiniaturized] || [w isSheet] || [w parentWindow] || [w level] != NSNormalWindowLevel) continue;
+        if( ([w styleMask] & NSWindowStyleMaskTitled) == 0 || ([w styleMask] & NSWindowStyleMaskFullScreen)) continue;
+        if( [[w windowController] isKindOfClass: [ViewerController class]] || (w == db && !auchDatenbank)) continue;
+        if( ![self screenIsLeftOut: [w screen]]) continue;
+
+        NSRect a = [ziel visibleFrame], f = [w frame];
+        f.size.width = MIN( f.size.width, a.size.width);
+        f.size.height = MIN( f.size.height, a.size.height);
+        f.origin = NSMakePoint( NSMidX( a) - f.size.width / 2, NSMidY( a) - f.size.height / 2);
+        [w setFrame: f display: YES];
+    }
+}
+
++ (BOOL) setScreen:(NSScreen*) screen leftOut:(BOOL) weglassen
+{
+    if( screen == nil) return NO;
+    if( weglassen)
+    {
+        NSMutableArray *rest = [NSMutableArray arrayWithArray: [self usableScreens]];
+        [rest removeObject: screen];
+        if( rest.count == 0) return NO;   // one screen has to stay
+    }
+    [[NSUserDefaults standardUserDefaults] screen: screen setIsUsedForViewers: !weglassen];
+    if( weglassen) [self moveWindowsOffLeftOutScreens: YES];
+    if( [[ViewerController getDisplayed2DViewers] count]) [[AppController sharedAppController] tileWindows: nil];
+    return YES;
 }
 
 // Horos keeps "Screens used for viewers" as display numbers (NonViewerScreens); they follow the workplace
@@ -298,6 +356,7 @@ static NSArray *sekhmetMonitorCache = nil;
 + (void) rememberViewerScreens
 {
     [self setWorkplaceField: @"nonViewer" monitor: nil value: [self monitorKeysOfScreenNumbers: [[NSUserDefaults standardUserDefaults] arrayForKey: @"NonViewerScreens"]]];
+    if( sekhmetDisplayPanel && [[sekhmetDisplayPanel window] isVisible]) [sekhmetDisplayPanel loadFromDefaults];   // SekhVet Paket EK: also when changed in Preferences > Viewers
 }
 
 + (NSWindow*) databaseWindow
@@ -369,6 +428,7 @@ static NSArray *sekhmetMonitorCache = nil;
     NSLog( @"SekhVet workplace recognised: %@ (%@)%@", key, [e objectForKey: @"name"], gewechselt ? @", changed -> re-tile" : @"");
 
     if( gewechselt && [[ViewerController getDisplayed2DViewers] count]) [[AppController sharedAppController] tileWindows: nil];
+    if( gewechselt) [self moveWindowsOffLeftOutScreens: NO];   // SekhVet Paket EK: macOS puts windows back on the monitor that returns; the database window has its own place per workplace
     if( sekhmetDisplayPanel && [[sekhmetDisplayPanel window] isVisible]) [sekhmetDisplayPanel loadFromDefaults];
     if( ![[e objectForKey: @"hinted"] boolValue]) [self offerSetupForNewWorkplace];
 }
@@ -386,7 +446,7 @@ static NSArray *sekhmetMonitorCache = nil;
     NSAlert *a = [[[NSAlert alloc] init] autorelease];
     [a setAlertStyle: NSAlertStyleInformational];
     [a setMessageText: NSLocalizedString( @"New monitor arrangement", nil)];
-    [a setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"SekhVet sees these monitors together for the first time: %@.\n\nViewers use the whole of every screen for now. To keep part of a screen free, for example half of the second monitor for the report, choose the viewer area per screen. SekhVet remembers it for this combination of monitors and uses it again whenever they are connected.", nil), [self workplaceName]]];
+    [a setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"SekhVet sees these monitors together for the first time: %@.\n\nViewers use the whole of every screen for now. To keep part of a screen free, for example half of the second monitor for the report, choose the viewer area per screen. To keep SekhVet off a monitor altogether, choose \"Don't use this screen\". SekhVet remembers it for this combination of monitors and uses it again whenever they are connected.", nil), [self workplaceName]]];
     [a addButtonWithTitle: NSLocalizedString( @"Set Up Screens…", nil)];
     [a addButtonWithTitle: NSLocalizedString( @"Keep Whole Screens", nil)];
     [a beginSheetModalForWindow: w completionHandler: ^( NSModalResponse r) {
@@ -441,19 +501,22 @@ static NSArray *sekhmetMonitorCache = nil;
     for( NSUInteger i = 0; i < screens.count; i++)
     {
         NSScreen *s = [screens objectAtIndex: i];
-        NSRect area = [self areaForScreen: s frame: [s visibleFrame]];
+        BOOL weg = [self screenIsLeftOut: s];   // SekhVet Paket EK: grey, the whole screen
+        NSRect area = weg ? [s visibleFrame] : [self areaForScreen: s frame: [s visibleFrame]];
         NSInteger idx = [self indexForMode: [self modeForScreen: s]];
         NSString *flaeche = (idx >= 0 && idx < (NSInteger) namen.count) ? [namen objectAtIndex: idx] : @"";
+        NSColor *farbe = weg ? [NSColor systemGrayColor] : [NSColor systemBlueColor];
+        NSString *zweite = weg ? NSLocalizedString( @"Not used by SekhVet", nil) : [NSString stringWithFormat: @"%@: %@", NSLocalizedString( @"Viewer area", nil), flaeche];
 
         // the viewer area, tinted
         NSWindow *aw = [[NSWindow alloc] initWithContentRect: area styleMask: NSWindowStyleMaskBorderless backing: NSBackingStoreBuffered defer: NO];
         [aw setOpaque: NO]; [aw setHasShadow: NO]; [aw setIgnoresMouseEvents: YES]; [aw setReleasedWhenClosed: NO];
         [aw setLevel: NSStatusWindowLevel];
         [aw setCollectionBehavior: NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorTransient];
-        [aw setBackgroundColor: [[NSColor systemBlueColor] colorWithAlphaComponent: 0.16]];
+        [aw setBackgroundColor: [farbe colorWithAlphaComponent: 0.16]];
         [[aw contentView] setWantsLayer: YES];
         [[[aw contentView] layer] setBorderWidth: 6];
-        [[[aw contentView] layer] setBorderColor: [[NSColor systemBlueColor] CGColor]];
+        [[[aw contentView] layer] setBorderColor: [farbe CGColor]];
         [fenster addObject: aw]; [aw release];
 
         // name, place and area in the middle of it
@@ -467,7 +530,7 @@ static NSArray *sekhmetMonitorCache = nil;
         [cv setWantsLayer: YES];
         [[cv layer] setBackgroundColor: [[NSColor colorWithCalibratedWhite: 0 alpha: 0.82] CGColor]];
         [[cv layer] setCornerRadius: 18];
-        NSTextField *t = [NSTextField labelWithString: [NSString stringWithFormat: @"%@\n%@: %@", [self labelForScreenAtIndex: i], NSLocalizedString( @"Viewer area", nil), flaeche]];
+        NSTextField *t = [NSTextField labelWithString: [NSString stringWithFormat: @"%@\n%@", [self labelForScreenAtIndex: i], zweite]];
         [t setFrame: NSInsetRect( [cv bounds], 20, 24)];
         [t setFont: [NSFont boldSystemFontOfSize: 28]];
         [t setTextColor: [NSColor whiteColor]];
@@ -491,6 +554,12 @@ static NSArray *sekhmetMonitorCache = nil;
 //   viewer:<0|1>         screen 1 used for viewers (Horos setting)
 //   db:<x y w h>         move the database window (absolute)
 //   identify             show the screen labels
+//   leftout:<n> <0|1>    "Don't use this screen" for screen n, directly
+//   popup:<n> <title>    choose the entry of the popup of screen n in the Display panel, as a click does
+//   window:<n>           (with one number) open a plain window in the middle of screen n, as a 3D window stands there
+//   tile                 re-tile the viewers
+//   open                 open the first study of the database
+//   dbon:<n>             put the database window in the middle of screen n
 + (void) debugWorkplaceFromEnvironment
 {
     NSArray *schritte = [[NSString stringWithUTF8String: sekhvetTesthaken( "SEKHVET_ARBEITSPLATZ_TEST")] componentsSeparatedByString: @"|"];
@@ -524,8 +593,62 @@ static NSArray *sekhmetMonitorCache = nil;
         }
         NSLog( @"Arbeitsplatz-Test: NonViewerScreens %@ usedForViewers %d db %@", [[[NSUserDefaults standardUserDefaults] arrayForKey: @"NonViewerScreens"] componentsJoinedByString: @","],
               (int) [[[NSUserDefaults standardUserDefaults] screensUsedForViewers] count], [self databaseWindow] ? NSStringFromRect( [[self databaseWindow] frame]) : @"-");
+        // SekhVet Paket EK
+        for( NSUInteger i = 0; i < screens.count; i++)
+        {
+            NSString *popup = @"-"; int sperre = -1;
+            if( sekhmetDisplayPanel && i < sekhmetDisplayPanel->areaPopups.count)
+            {
+                [sekhmetDisplayPanel loadFromDefaults];
+                NSPopUpButton *pb = [sekhmetDisplayPanel->areaPopups objectAtIndex: i];
+                popup = [pb titleOfSelectedItem];
+                sperre = [[pb itemAtIndex: [pb indexOfItemWithTag: SekhmetAreaPopupLeftOut]] isEnabled] ? 0 : 1;
+            }
+            NSLog( @"Arbeitsplatz-Test: leftOut screen %d = %d popup '%@' entry disabled %d", (int) i + 1, (int) [self screenIsLeftOut: [screens objectAtIndex: i]], popup, sperre);
+        }
+        for( NSWindow *w in [NSApp windows])
+            if( [w isVisible] && ([w styleMask] & NSWindowStyleMaskTitled))
+                NSLog( @"Arbeitsplatz-Test: window %@ '%@' on screen %d class %@/%@ level %d frame %@", [[w windowController] isKindOfClass: [ViewerController class]] ? @"VIEWER" : (w == [self databaseWindow] ? @"DB" : @"OTHER"), [w title], (int) [screens indexOfObject: [w screen]] + 1, [w className], [[w windowController] className], (int) [w level], NSStringFromRect( [w frame]));
     }
     else if( [schritt isEqualToString: @"set"]) [self setMode: [arg integerValue] forScreen: s0];
+    else if( [schritt isEqualToString: @"tile"]) [[AppController sharedAppController] tileWindows: nil];
+    else if( [schritt isEqualToString: @"open"])
+    {
+        DicomDatabase *db = [DicomDatabase activeLocalDatabase];
+        NSArray *studies = [db objectsForEntity: [db studyEntity] predicate: [NSPredicate predicateWithValue: YES]];
+        NSLog( @"Arbeitsplatz-Test: open, %lu studies", (unsigned long) studies.count);
+        if( studies.count) [[BrowserController currentBrowser] databaseOpenStudy: [studies firstObject]];
+    }
+    else if( [schritt isEqualToString: @"dbon"])
+    {
+        NSRect v = [[[NSScreen screens] objectAtIndex: [arg integerValue] - 1] visibleFrame], f = [[self databaseWindow] frame];
+        f.size.width = MIN( f.size.width, v.size.width); f.size.height = MIN( f.size.height, v.size.height);
+        f.origin = NSMakePoint( NSMidX( v) - f.size.width / 2, NSMidY( v) - f.size.height / 2);
+        [[self databaseWindow] setFrame: f display: YES];
+    }
+    else if( [schritt isEqualToString: @"leftout"])
+    {
+        NSUInteger n = [[zahlen objectAtIndex: 0] integerValue];
+        NSLog( @"Arbeitsplatz-Test: leftout %@ -> %d", arg, (int) [self setScreen: n >= 1 && n <= [NSScreen screens].count ? [[NSScreen screens] objectAtIndex: n - 1] : nil leftOut: [[zahlen lastObject] boolValue]]);
+    }
+    else if( [schritt isEqualToString: @"popup"])
+    {
+        [[self shared] showWindow: nil];
+        NSRange lz = [arg rangeOfString: @" "];
+        NSUInteger n = [[arg substringToIndex: lz.location] integerValue];
+        NSPopUpButton *pb = [sekhmetDisplayPanel->areaPopups objectAtIndex: n - 1];
+        [pb selectItemWithTitle: [arg substringFromIndex: lz.location + 1]];
+        [[pb target] performSelector: [pb action] withObject: pb];
+    }
+    else if( [schritt isEqualToString: @"window"] && zahlen.count == 1)
+    {
+        NSRect v = [[[NSScreen screens] objectAtIndex: [arg integerValue] - 1] visibleFrame];
+        NSWindow *w = [[NSWindow alloc] initWithContentRect: NSMakeRect( NSMidX( v) - 200, NSMidY( v) - 150, 400, 300) styleMask: NSWindowStyleMaskTitled backing: NSBackingStoreBuffered defer: NO];
+        [w setReleasedWhenClosed: NO];
+        [w setFrame: NSMakeRect( NSMidX( v) - 200, NSMidY( v) - 150, 400, 300) display: NO];   // init keeps it on the main screen
+        [w setTitle: @"Testfenster"];
+        [w orderFront: nil];   // lives until the test ends
+    }
     else if( [schritt isEqualToString: @"window"])
     {
         NSRect v = [s0 visibleFrame];
@@ -556,6 +679,128 @@ static NSArray *sekhmetMonitorCache = nil;
     [NSApp setAppearance: a];
 }
 
+// SekhVet Paket EO (06.11.2026, request of an equine radiologist): the pictures of the toolbar buttons from small-animal
+// CT (SekhVet Paket CI/CQ/CR) or from equine CT (Resources/Equine, same names and sizes, 1x + 2x). Every window gets these
+// pictures by name ([NSImage imageNamed:], also from the xibs), so the representations of the named images are swapped:
+// toolbars that are already open follow at once, later ones load the swapped image. The size of the named image is kept
+// (Paket BG limits toolbar pictures to 32 pt by setting it).
++ (NSArray*) iconSetNames
+{
+    return [NSArray arrayWithObjects: @"Axial", @"AxialSmall", @"Cor", @"CorSmall", @"Sag", @"SagSmall", @"SagOpposite", @"SagSmallOpposite",
+            @"MPR", @"orthogonalReslice", @"CPR", @"Endoscopy", @"MIP", @"Surface", @"VolumeRendering", nil];
+}
+
++ (void) applyIconSet
+{
+    static BOOL swapped = NO;   // at the start with "Small animal" nothing is touched
+    BOOL equine = [[NSUserDefaults standardUserDefaults] integerForKey: SekhmetIconSetKey] == 1;
+    if( !equine && !swapped) return;
+    int n = 0;
+    NSMutableSet *images = [NSMutableSet set];
+    for( NSString *name in [self iconSetNames])
+    {
+        NSString *path = equine ? [[NSBundle mainBundle] pathForResource: name ofType: @"tif" inDirectory: @"Equine"]
+                                : [[NSBundle mainBundle] pathForResource: name ofType: @"tif"];
+        NSImage *src = path ? [[[NSImage alloc] initWithContentsOfFile: path] autorelease] : nil;
+        if( src == nil || [[src representations] count] == 0) { NSLog( @"SekhVet icon set: %@ missing (%@)", name, equine ? @"equine" : @"small animal"); continue; }
+        for( NSString *key in [NSArray arrayWithObjects: name, [name stringByAppendingString: @".tif"], nil])
+        {
+            NSImage *img = [NSImage imageNamed: key];
+            if( img == nil || [images containsObject: img]) continue;
+            [images addObject: img];
+            NSSize keep = [img size];
+            for( NSImageRep *r in [[[img representations] copy] autorelease]) [img removeRepresentation: r];
+            for( NSImageRep *r in [src representations]) [img addRepresentation: [[r copy] autorelease]];
+            [img setSize: keep];
+            n++;
+        }
+    }
+    swapped = YES;
+    // open toolbars: hand the (same) image objects in again so the items redraw
+    for( NSWindow *w in [NSApp windows])
+    {
+        for( NSToolbarItem *item in [[w toolbar] items])
+        {
+            NSImage *im = [item image];
+            if( im && [images containsObject: im]) { [im retain]; [item setImage: nil]; [item setImage: im]; [im release]; }
+            [[item view] setNeedsDisplay: YES];
+        }
+        [[w contentView] setNeedsDisplay: YES];
+    }
+    NSLog( @"SekhVet icon set: %@ (%d pictures)", equine ? @"equine" : @"small animal", n);
+}
+
+#if SEKHVET_TESTHAKEN
+// SekhVet Paket EO: SEKHVET_ICONSET_TEST=1 - jedes benannte Bild mit der Kleintier- und der Pferdedatei vergleichen (Pixel),
+// auf Pferd und zurueck schalten, je Schritt die Fenster mit Werkzeugleiste als PNG nach ~/Projects/sekhvet-iconset-test/.
+static NSData* sekhmetIconPixels( NSImage *img)
+{
+    NSBitmapImageRep *r = [[[NSBitmapImageRep alloc] initWithBitmapDataPlanes: NULL pixelsWide: 64 pixelsHigh: 64 bitsPerSample: 8 samplesPerPixel: 4
+                                                                     hasAlpha: YES isPlanar: NO colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 0 bitsPerPixel: 0] autorelease];
+    [r setSize: NSMakeSize( 32, 32)];   // 2x wie am Retina-Schirm
+    [NSGraphicsContext saveGraphicsState];
+    [NSGraphicsContext setCurrentContext: [NSGraphicsContext graphicsContextWithBitmapImageRep: r]];
+    [img drawInRect: NSMakeRect( 0, 0, 32, 32) fromRect: NSZeroRect operation: NSCompositingOperationCopy fraction: 1];
+    [NSGraphicsContext restoreGraphicsState];
+    return [NSData dataWithBytes: [r bitmapData] length: [r bytesPerRow] * 64];
+}
+
++ (NSString*) debugIconSetState
+{
+    int equine = 0, small = 0, other = 0;
+    NSMutableArray *odd = [NSMutableArray array];
+    for( NSString *name in [self iconSetNames])
+    {
+        NSData *now = sekhmetIconPixels( [NSImage imageNamed: name]);
+        NSImage *e = [[[NSImage alloc] initWithContentsOfFile: [[NSBundle mainBundle] pathForResource: name ofType: @"tif" inDirectory: @"Equine"]] autorelease];
+        NSImage *s = [[[NSImage alloc] initWithContentsOfFile: [[NSBundle mainBundle] pathForResource: name ofType: @"tif"]] autorelease];
+        if( [now isEqualToData: sekhmetIconPixels( e)]) equine++;
+        else if( [now isEqualToData: sekhmetIconPixels( s)]) small++;
+        else { other++; [odd addObject: name]; }
+    }
+    return [NSString stringWithFormat: @"equine %d, small animal %d, other %d%@", equine, small, other, odd.count ? [NSString stringWithFormat: @" (%@)", [odd componentsJoinedByString: @","]] : @""];
+}
+
++ (void) debugIconSetSnapshot:(NSString*) tag
+{
+    NSString *dir = [@"~/Projects/sekhvet-iconset-test" stringByExpandingTildeInPath];
+    [[NSFileManager defaultManager] createDirectoryAtPath: dir withIntermediateDirectories: YES attributes: nil error: NULL];
+    int k = 0;
+    for( NSWindow *w in [NSApp windows])   // the viewer toolbar sits in its own panel (ToolbarPanel), hidden while the app is inactive
+    {
+        BOOL tb = [[[w toolbar] items] count] > 0 && [NSStringFromClass( [w class]) rangeOfString: @"Toolbar"].location != NSNotFound;
+        if( !tb && (![w isVisible] || [w frame].size.width < 300)) continue;
+        NSView *frame = [[w contentView] superview];
+        NSBitmapImageRep *rep = [frame bitmapImageRepForCachingDisplayInRect: [frame bounds]];
+        [frame cacheDisplayInRect: [frame bounds] toBitmapImageRep: rep];
+        NSString *cls = NSStringFromClass( [[w windowController] class]);
+        [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: [dir stringByAppendingFormat: @"/%@-%d-%@.png", tag, k++, cls] atomically: YES];
+    }
+    int items = 0;
+    for( NSWindow *w in [NSApp windows])
+        for( NSToolbarItem *item in [[w toolbar] items])
+            for( NSString *name in [self iconSetNames])
+                if( [item image] && ([item image] == [NSImage imageNamed: name] || [item image] == [NSImage imageNamed: [name stringByAppendingString: @".tif"]])) items++;
+    NSLog( @"SekhVet Icon-Test %@: %@; toolbar items showing a picture of the set: %d; 2D viewers %d, windows written %d", tag, [self debugIconSetState], items, (int) [[ViewerController getDisplayed2DViewers] count], k);
+}
+
++ (void) debugIconSet
+{
+    NSInteger before = [[NSUserDefaults standardUserDefaults] integerForKey: SekhmetIconSetKey];
+    [self debugIconSetSnapshot: @"1-start"];
+    [[NSUserDefaults standardUserDefaults] setInteger: 1 forKey: SekhmetIconSetKey]; [self applyIconSet];
+    [self performSelector: @selector(debugIconSetSnapshot:) withObject: @"2-equine" afterDelay: 1];
+    [self performSelector: @selector(debugIconSetBack:) withObject: @(before) afterDelay: 3];
+}
+
++ (void) debugIconSetBack:(NSNumber*) before
+{
+    [[NSUserDefaults standardUserDefaults] setInteger: 0 forKey: SekhmetIconSetKey]; [self applyIconSet];
+    [self performSelector: @selector(debugIconSetSnapshot:) withObject: @"3-small" afterDelay: 1];
+    [[NSUserDefaults standardUserDefaults] setInteger: [before integerValue] forKey: SekhmetIconSetKey];
+}
+#endif
+
 // SekhVet Paket N: Toenung je Modalitaet (Studie kann "CT\\SR" tragen: erster nicht-sekundaerer Eintrag zaehlt)
 + (NSColor*) modalityColorForModality:(NSString*) modality
 {
@@ -585,6 +830,7 @@ static NSArray *sekhmetMonitorCache = nil;
 {
     if( w == nil || [w isVisible]) return;
     NSScreen *screen = ref.screen ? ref.screen : ([NSApp keyWindow].screen ? [NSApp keyWindow].screen : [NSScreen mainScreen]);
+    if( [self screenIsLeftOut: screen]) screen = [[self usableScreens] firstObject];   // SekhVet Paket EK
     NSRect area = [self areaForScreen: screen frame: [screen visibleFrame]];
     NSRect f = [w frame];
     if( centered) f.origin = NSMakePoint( NSMidX( area) - f.size.width / 2, NSMidY( area) - f.size.height / 2);
@@ -632,7 +878,7 @@ static NSArray *sekhmetMonitorCache = nil;
 + (float) contentHeight   // one row per screen on top of the fixed part
 {
     NSUInteger n = [[NSScreen screens] count];
-    return 484 + 66 + 30 + 30 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
+    return 484 + 66 + 30 + 30 + 30 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket EO: Zeile Toolbar pictures (+30); Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
 }
 
 - (id) init
@@ -735,6 +981,10 @@ static NSArray *sekhmetMonitorCache = nil;
 
         NSPopUpButton *pb = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 225, y - 2, 220, 26) pullsDown: NO] autorelease];
         [pb addItemsWithTitles: [SekhmetDisplayPanel areaModeNames]];
+        [pb setAutoenablesItems: NO];   // SekhVet Paket EK: not an area, so not in areaModeNames; the entry is off on the last screen in use
+        [[pb menu] addItem: [NSMenuItem separatorItem]];
+        [pb addItemWithTitle: NSLocalizedString( @"Don't use this screen", nil)];
+        [[pb lastItem] setTag: SekhmetAreaPopupLeftOut];
         [pb setTag: i]; [pb setTarget: self]; [pb setAction: @selector(areaChanged:)];
         [cv addSubview: pb];
         [areaPopups addObject: pb];
@@ -868,6 +1118,15 @@ static NSArray *sekhmetMonitorCache = nil;
     [modalityColorsButton setTarget: self]; [modalityColorsButton setAction: @selector(modalityColorsChanged:)];
     [cv addSubview: modalityColorsButton];
 
+    // SekhVet Paket EO (06.11.2026): the pictures of the 3D, MPR and orientation buttons - small animal or equine CT
+    y -= 30;
+    [cv addSubview: [self label: NSLocalizedString( @"Toolbar pictures:", nil) frame: NSMakeRect( 20, y, 110, 20) bold: YES]];
+    iconSetPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 130, y - 4, 150, 26) pullsDown: NO] autorelease];
+    [iconSetPopup addItemsWithTitles: [NSArray arrayWithObjects: NSLocalizedString( @"Small animal", nil), NSLocalizedString( @"Equine", nil), nil]];
+    [iconSetPopup setToolTip: NSLocalizedString( @"Pictures of the 3D / MPR buttons and the axial, dorsal and sagittal buttons, from small-animal or equine CT", nil)];
+    [iconSetPopup setTarget: self]; [iconSetPopup setAction: @selector(iconSetChanged:)];
+    [cv addSubview: iconSetPopup];
+
     y -= 40;
     [cv addSubview: [self label: NSLocalizedString( @"3D-MPR:", nil) frame: NSMakeRect( 20, y, 200, 20) bold: YES]];
     y -= 24;
@@ -961,10 +1220,18 @@ static NSArray *sekhmetMonitorCache = nil;
     {
         NSScreen *s = [screens objectAtIndex: i];
         NSInteger idx = [SekhmetDisplayPanel indexForMode: [SekhmetDisplayPanel modeForScreen: s]];
-        if( idx < 0 || idx >= [[areaPopups objectAtIndex: i] numberOfItems]) idx = 0;   // SekhVet Paket CS: a stored value outside the list raised in selectItemAtIndex:
-        [[areaPopups objectAtIndex: i] selectItemAtIndex: idx];
+        if( idx < 0 || idx >= (NSInteger) [[SekhmetDisplayPanel areaModeNames] count]) idx = 0;   // SekhVet Paket CS: a stored value outside the list raised in selectItemAtIndex:
+        NSPopUpButton *pb = [areaPopups objectAtIndex: i];
+        NSMenuItem *weg = [pb itemAtIndex: [pb indexOfItemWithTag: SekhmetAreaPopupLeftOut]];   // SekhVet Paket EK
+        BOOL ausgelassen = [SekhmetDisplayPanel screenIsLeftOut: s];
+        BOOL letzter = !ausgelassen && [[SekhmetDisplayPanel usableScreens] count] < 2;
+        [weg setEnabled: !letzter];
+        [weg setToolTip: letzter ? NSLocalizedString( @"At least one screen stays in use", nil) : NSLocalizedString( @"SekhVet leaves this monitor alone in this combination of monitors: no viewers, and open windows move off it", nil)];
+        if( ausgelassen) [pb selectItem: weg];
+        else [pb selectItemAtIndex: idx];
         NSString *r = [SekhmetDisplayPanel storedValueForScreen: s defaultsKey: SekhmetScreenAreaRectsKey];
         [[rectFields objectAtIndex: i] setStringValue: [r isKindOfClass: [NSString class]] ? r : @""];
+        [[rectFields objectAtIndex: i] setEnabled: !ausgelassen];
     }
     [annotationPopup selectItemAtIndex: MIN( 3, MAX( 0, [d integerForKey: SekhmetAnnotationBackgroundKey]))];   // SekhVet Paket CS: clamped like the other popups
     [syncButton setState: [d boolForKey: SekhmetMPRSyncKey] ? NSControlStateValueOn : NSControlStateValueOff];
@@ -987,6 +1254,7 @@ static NSArray *sekhmetMonitorCache = nil;
     [textColorWell setColor: [SekhmetDisplayPanel colorFromString: [d stringForKey: SekhmetROITextColorKey] fallback: [NSColor whiteColor]]];
     [boxColorWell setColor: [SekhmetDisplayPanel colorFromString: [d stringForKey: SekhmetAnnotationBoxColorKey] fallback: [NSColor colorWithCalibratedWhite: 0 alpha: 0.7]]];
     [appearancePopup selectItemAtIndex: MIN( 2, MAX( 0, [d integerForKey: SekhmetAppearanceKey]))];
+    [iconSetPopup selectItemAtIndex: MIN( 1, MAX( 0, [d integerForKey: SekhmetIconSetKey]))]; // SekhVet Paket EO
     [modalityColorsButton setState: [d boolForKey: SekhmetModalityColorsKey] ? NSControlStateValueOn : NSControlStateValueOff];
 
     // SekhVet Paket CD
@@ -1159,6 +1427,12 @@ static NSArray *sekhmetMonitorCache = nil;
     [SekhmetDisplayPanel applyAppearance];
 }
 
+- (IBAction) iconSetChanged:(id) sender // SekhVet Paket EO
+{
+    [[NSUserDefaults standardUserDefaults] setInteger: [iconSetPopup indexOfSelectedItem] forKey: SekhmetIconSetKey];
+    [SekhmetDisplayPanel applyIconSet];
+}
+
 - (IBAction) modalityColorsChanged:(id) sender
 {
     [[NSUserDefaults standardUserDefaults] setBool: ([modalityColorsButton state] == NSControlStateValueOn) forKey: SekhmetModalityColorsKey];
@@ -1237,8 +1511,17 @@ static NSArray *sekhmetMonitorCache = nil;
 
 - (IBAction) areaChanged:(id) sender
 {
+    NSScreen *s = [self screenForRow: [sender tag]];
+    if( [[sender selectedItem] tag] == SekhmetAreaPopupLeftOut) // SekhVet Paket EK
+    {
+        if( ![SekhmetDisplayPanel setScreen: s leftOut: YES]) NSBeep();
+        [self loadFromDefaults];
+        return;
+    }
+    BOOL zurueck = [SekhmetDisplayPanel screenIsLeftOut: s];
     [SekhmetDisplayPanel storeValue: [NSNumber numberWithInteger: [SekhmetDisplayPanel modeForIndex: [sender indexOfSelectedItem]]]
-                          forScreen: [self screenForRow: [sender tag]] defaultsKey: SekhmetScreenAreasKey];
+                          forScreen: s defaultsKey: SekhmetScreenAreasKey];
+    if( zurueck) [SekhmetDisplayPanel setScreen: s leftOut: NO];
 }
 
 - (IBAction) identify:(id) sender // SekhVet Paket EE

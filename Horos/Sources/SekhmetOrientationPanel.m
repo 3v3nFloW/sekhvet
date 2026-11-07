@@ -341,8 +341,11 @@ static NSString* const kRuleKeys[ 5] = { @"transversalDorsalUp", @"sagittalCrani
     NSInteger preset = [self selectedProtocol];
     if( preset == SekhmetPresetOff) return;
     [a setMessageText: [NSString stringWithFormat: NSLocalizedString( @"Use this layout for \"%@\"?", nil), [SekhmetOrientation nameForPreset: preset]]];
-    [a setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"From \"%@\":\n%@\n\nEvery MPR window opened or switched to this preset will be arranged like this.", nil),
-                            [[c window] title], [SekhmetOrientation describeMPRLayout: layout]]];
+    NSString *info = [NSString stringWithFormat: NSLocalizedString( @"From \"%@\":\n%@\n\nEvery MPR window opened or switched to this preset will be arranged like this.", nil),
+                      [[c window] title], [SekhmetOrientation describeMPRLayout: layout]];
+    if( [SekhmetOrientation tiltOfLayout: layout] > 0)   // SekhVet Paket EN
+        info = [info stringByAppendingString: NSLocalizedString( @"\n\nThe planes are tilted: the tilt is kept as it is, measured against the patient axes of the scan. It fits other patients as far as they lie alike in the scanner; correct the crosshair by hand where needed.", nil)];
+    [a setInformativeText: info];
     [a addButtonWithTitle: NSLocalizedString( @"Use layout", nil)];
     [a addButtonWithTitle: NSLocalizedString( @"Cancel", nil)];
     if( [a runModal] != NSAlertFirstButtonReturn) return;

@@ -42,6 +42,7 @@
 #import "DicomStudy.h"
 #import "N2Debug.h"
 #import "SekhmetDisplayPanel.h" // SekhVet Paket N
+#import "SekhmetImport.h"
 
 @implementation MyOutlineView
 
@@ -303,6 +304,14 @@
 	return NO;
 }
 
+// SekhVet Paket EJ: Foto auf eine Zeile gezogen = diese Studie ist das Ziel des Import-Dialogs. Der Dialog liest die Markierung.
+- (void) sekhmetSelectRowForFiles:(NSArray*) fileArray atPoint:(NSPoint) p
+{
+    NSInteger row = [self rowAtPoint: p];
+    if( row >= 0 && [SekhmetImport containsConvertibleFile: fileArray])
+        [self selectRowIndexes: [NSIndexSet indexSetWithIndex: row] byExtendingSelection: NO];
+}
+
 - (void) terminateDrag:(NSArray*) fileArray
 {
 	BOOL	directory;
@@ -365,6 +374,7 @@
 			//we have a list of file names in an NSData object
             NSArray *fileArray = [paste propertyListForType:@"NSFilenamesPboardType"];
 			
+			[self sekhmetSelectRowForFiles: fileArray atPoint: [self convertPoint: [sender draggingLocation] fromView: nil]];
 			[self performSelector:@selector(terminateDrag:) withObject:fileArray afterDelay:0.1];
 		}
         else

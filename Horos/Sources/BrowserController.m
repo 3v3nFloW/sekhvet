@@ -15471,7 +15471,12 @@ static NSArray*	openSubSeriesArray = nil;
 
     // SekhVet Paket CT: "Professional support" and "Community support" (Horos project pages) removed; "Report a bug" opens the SekhVet issue tracker
 
+    // SekhVet Paket EM: the user manuals as PDF from the app bundle (offline), English and German; action in AppController
+    [[helpMenu addItemWithTitle: NSLocalizedString(@"SekhVet Manual (English)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""] setTag: 0];
+    [[helpMenu addItemWithTitle: NSLocalizedString(@"SekhVet Manual (German)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""] setTag: 1];
+    [helpMenu addItem: [NSMenuItem separatorItem]];
     [helpMenu addItemWithTitle: NSLocalizedString(@"Report a bug", nil) action: @selector(openBugReportPage:) keyEquivalent: @""];
+    [NSApp setHelpMenu: helpMenu]; // SekhVet Paket EM: standard Help menu with the macOS search field
 
     
     [helpMenu release];

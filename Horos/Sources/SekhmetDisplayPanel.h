@@ -17,6 +17,7 @@ extern NSString* const SekhmetMPRSyncLayoutKey; // SekhVet Paket EH: the view si
 extern NSString* const SekhmetMPRSyncSettingDidChangeNotification; // SekhVet Paket CS: MPR-Sync umgeschaltet (Toolbar-Knopf oder Panel) -> alle Anzeigen des Schalters folgen
 extern NSString* const SekhmetTile3DWindowsKey;
 extern NSString* const SekhmetAppearanceKey;        // SekhVet Paket N: 0 System, 1 Hell, 2 Dunkel
+extern NSString* const SekhmetIconSetKey;          // SekhVet Paket EO: Bilder der Werkzeugleisten, 0 Kleintier, 1 Pferd
 extern NSString* const SekhmetModalityColorsKey;    // SekhVet Paket N: BOOL
 extern NSString* const SekhmetROITextColorModeKey;  // SekhVet Paket N: 0 ROI-Farbe, 1 Weiss, 2 Gelb, 3 eigene
 extern NSString* const SekhmetROITextColorKey;      // "r g b"
@@ -34,6 +35,7 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
     NSButton *syncButton, *tileButton, *staticCursorButton, *zoomSyncButton, *magneticButton, *wlwwSyncButton, *layoutSyncButton; // layoutSyncButton: SekhVet Paket EH; // wlwwSyncButton: SekhVet Paket EC; // magneticButton: SekhVet Paket AH // zoomSyncButton: SekhVet Paket P
     NSTextField *centerZoneField, *lineZoneField;
     NSPopUpButton *appearancePopup, *fontPopup, *textColorPopup; // SekhVet Paket N
+    NSPopUpButton *iconSetPopup; // SekhVet Paket EO
     NSButton *modalityColorsButton;
     NSTextField *fontSizeField;
     NSColorWell *textColorWell, *boxColorWell;
@@ -57,9 +59,17 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
 + (void) identifyScreens;                                         // SekhVet Paket EE: Name, Lage und Viewer-Flaeche je Bildschirm fuer 3 s einblenden
 + (void) startWorkplaces;                                         // SekhVet Paket EE: beim Start -- Arbeitsplatz erkennen, Bildschirmwechsel verfolgen
 + (void) rememberViewerScreens;                                   // SekhVet Paket EE: Horos-Auswahl "Screens used for viewers" in den Arbeitsplatz uebernehmen
++ (BOOL) screenIsLeftOut:(NSScreen*) screen;                      // SekhVet Paket EK: "Don't use this screen"; ist jeder Bildschirm in der Liste, gilt keiner als ausgelassen (wie viewerScreens)
++ (NSArray*) usableScreens;                                       // SekhVet Paket EK: [NSScreen screens] ohne die ausgelassenen, gleiche Reihenfolge
++ (BOOL) setScreen:(NSScreen*) screen leftOut:(BOOL) weglassen;   // SekhVet Paket EK: NO, wenn es der letzte benutzte waere; raeumt Fenster weg und kachelt neu
++ (void) moveWindowsOffLeftOutScreens:(BOOL) auchDatenbank;       // SekhVet Paket EK: alles ausser Viewern (die nimmt das Kacheln mit)
 + (NSString*) workplaceName;                                      // SekhVet Paket EE: "DELL U2723QE + DELL U2723QE" (links nach rechts)
 + (void) placeWindow:(NSWindow*) w nearWindow:(NSWindow*) ref centered:(BOOL) centered;   // in die Viewer-Flaeche des Bildschirms von ref (oben links oder mittig), nur wenn w noch nicht sichtbar
 + (void) applyAppearance;                                        // SekhVet Paket N: NSApp.appearance aus SekhmetAppearance
++ (void) applyIconSet;                                          // SekhVet Paket EO: Kleintier- oder Pferdebilder in die benannten Bilder legen
+#if SEKHVET_TESTHAKEN
++ (void) debugIconSet;                                          // SekhVet Paket EO: SEKHVET_ICONSET_TEST
+#endif
 + (NSColor*) modalityColorForModality:(NSString*) modality;     // SekhVet Paket N: Zeilentoenung (alpha 0.22) oder nil
 
 @end

@@ -6,6 +6,11 @@
  Patientendaten kommen aus der im Browser markierten Studie oder von Hand.
  Ausgabe nach INCOMING.noindex der aktiven Datenbank, Horos importiert.
  Menue "SekhVet > Bild / PDF als DICOM importieren…".
+ SekhVet Paket EJ: mit markierter Studie zeigt der Dialog nur Datei, Ziel, Serie
+ und Modalitaet. Fuer ein Bild ohne Studie ("New patient") genuegt ein Name, die
+ Patient ID entsteht von selbst,
+ alles Weitere liegt hinter "More details…". Eine Bestaetigung bleibt, damit kein
+ Foto ungesehen beim falschen Patienten landet.
  Klassenpraefix bleibt Sekhmet (interner Name des Forks).
  Teil des SekhVet-Forks von Horos, LGPL-3.0.
  ============================================================================*/
@@ -15,10 +20,14 @@
 
 @interface SekhmetImport : NSWindowController
 {
-    NSTextField *nameField, *idField, *studyDescField, *seriesDescField, *filesLabel, *statusField;
+    NSTextField *nameField, *idField, *studyDescField, *seriesDescField, *filesLabel, *statusField, *studyInfoLabel;
     NSDatePicker *birthPicker, *studyDatePicker;
     NSButton *birthKnownButton, *attachButton, *pdfPagesButton, *importButton;
     NSPopUpButton *sexPopup, *modalityPopup;
+    NSMutableArray *rows;                                       // SekhVet Paket EJ: Zeilen von oben nach unten, relayout blendet ein und aus
+    NSView *attachRow, *studyInfoRow, *newPatientRow, *patientRow, *birthRow, *studyRow, *seriesRow, *pdfRow;
+    NSButton *newPatientButton, *moreButton;
+    BOOL detailsOpen;
     NSMutableArray *files;
     NSString *attachStudyUID;
     NSString *attachStudyTitle;
@@ -28,12 +37,15 @@
 - (IBAction) chooseFiles:(id) sender;       // Menue: Dateien waehlen, dann Fenster mit Patientendaten
 - (void) importPaths:(NSArray*) paths;      // Fenster fuer diese Dateien oeffnen
 + (NSMutableArray*) takeConvertibleFilesFrom:(NSArray*) paths;   // Drag&Drop / Import: Bilder+PDFs abzweigen (Dialog), Rest zurueck
++ (BOOL) containsConvertibleFile:(NSArray*) paths;               // SekhVet Paket EJ: Drop auf eine Studienzeile waehlt diese Studie als Ziel
 
 // Kern ohne GUI: schreibt DICOM-Dateien nach dir, liefert die Anzahl. meta: Schluessel wie DICOMExport.metaDataDict
-// (patientsName, patientID, patientsBirthdate NSDate, patientsSex, studyDate NSDate, studyDescription, modality)
-+ (int) writeFiles:(NSArray*) paths meta:(NSDictionary*) meta studyUID:(NSString*) studyUID seriesDescription:(NSString*) seriesDesc pdfAsPages:(BOOL) pdfAsPages toDirectory:(NSString*) dir;
+// (patientsName, patientID, patientsBirthdate NSDate, patientsSex, studyDate NSDate, studyDescription, modality).
+// failed (darf NULL sein): Anzahl der Quelldateien, aus denen nichts geschrieben wurde.
++ (int) writeFiles:(NSArray*) paths meta:(NSDictionary*) meta studyUID:(NSString*) studyUID seriesDescription:(NSString*) seriesDesc pdfAsPages:(BOOL) pdfAsPages toDirectory:(NSString*) dir failed:(int*) failed;
 #if SEKHVET_TESTHAKEN
 + (void) debugImportFromEnvironment;                 // SEKHVET_IMPORT_TEST="a.jpg:b.pdf" — Testlauf 20 s nach dem Start (AppController)
++ (void) debugImportUIFromEnvironment;               // SEKHVET_IMPORT_UI_TEST="a.jpg:b.pdf:ausgabeordner" — Dialog durchspielen (Paket EJ)
 #endif // SEKHVET_TESTHAKEN
 
 @end

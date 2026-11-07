@@ -128,6 +128,10 @@ NSString* const SekhmetMPRLayoutsKey = @"SekhmetMPRLayouts";      // SekhVet Pak
 // (hp-dreh-test.sh, erste Protokollzeile vor jedem Eingriff): Normale x / z / y.
 static const int sekhmetDefaultMPRAxis[3] = { 0, 2, 1 };
 
+// SekhVet Paket EN: from this tilt on, "Take from screen" keeps the planes tilted (below it the layout stays straight,
+// as before - a crosshair that is off by a fraction of a degree is not meant to be stored)
+static const float SekhmetObliqueMinDegrees = 1.0f;
+
 typedef enum { SekhmetPlaneOblique = 0, SekhmetPlaneTransversal, SekhmetPlaneSagittal, SekhmetPlaneDorsal } SekhmetPlane;
 
 static NSMutableDictionary *sekhmetOverrides = nil;      // studyUID -> preset
@@ -1000,11 +1004,53 @@ static NSString* sekhmetOrientReason( int r)
             }
         }
     }
+    // SekhVet Paket EN: a layout taken from tilted planes - the straight part above put the crossing point, the views'
+    // distance and zoom in place; now the three cameras get the stored directions, view-up, flips and crosshair angles
+    // around that crossing point, the same way a remembered MPR state is restored (sekhmetApplyViews, Paket AH/DA:
+    // crosshair angles first, then all three cameras, so Horos' coupling derives nothing different on the next scroll).
+    float tilt = 0;
+    NSArray *obl = (layout && !zoomed) ? [self obliqueViewsOfLayout: layout] : nil;
+    if( obl)
+    {
+        float K[3];
+        BOOL usable = [self crossPointOfMPR: c into: K] && isfinite( K[0]) && isfinite( K[1]) && isfinite( K[2]);
+        NSMutableArray *views = [NSMutableArray array];
+        for( int i = 0; i < 3 && usable; i++)
+        {
+            MPRDCMView *v = [c sekhmetView: i];
+            Camera *cam = v.camera;
+            NSDictionary *o = [obl objectAtIndex: i];
+            if( cam == nil || cam.position == nil || cam.focalPoint == nil) { usable = NO; break; }
+            float dist = sqrtf( powf( cam.position.x - cam.focalPoint.x, 2) + powf( cam.position.y - cam.focalPoint.y, 2) + powf( cam.position.z - cam.focalPoint.z, 2));
+            NSArray *n = [o objectForKey: @"n"];
+            float e[3] = { [[n objectAtIndex: 0] floatValue], [[n objectAtIndex: 1] floatValue], [[n objectAtIndex: 2] floatValue] };
+            float l = sqrtf( e[0]*e[0] + e[1]*e[1] + e[2]*e[2]);
+            if( !(dist > 0) || !isfinite( dist) || !(l > 0)) { usable = NO; break; }
+            for( int k = 0; k < 3; k++) e[k] /= l;
+            // Horos' MPR plane lies at the camera position (crossPointOfMPR), so every camera sits on the crossing point
+            [views addObject: [NSDictionary dictionaryWithObjectsAndKeys:
+                               [NSArray arrayWithObjects: @(K[0]), @(K[1]), @(K[2]), nil], @"pos",
+                               [NSArray arrayWithObjects: @(K[0] - dist*e[0]), @(K[1] - dist*e[1]), @(K[2] - dist*e[2]), nil], @"focal",
+                               [o objectForKey: @"up"], @"up",
+                               @(cam.parallelScale), @"scale", @(cam.viewAngle), @"angle", @(0.f), @"roll",
+                               @(cam.clippingRangeNear), @"near", @(cam.clippingRangeFar), @"far",
+                               [o objectForKey: @"xf"] ?: @NO, @"xf", [o objectForKey: @"yf"] ?: @NO, @"yf",
+                               [o objectForKey: @"rot"] ?: @(0.f), @"rot", [o objectForKey: @"amp"] ?: @(0.f), @"amp", nil]];
+        }
+        if( usable && [c sekhmetApplyViews: views])
+        {
+            tilt = [self tiltOfLayout: layout];
+            done = 3; skipped = 0; [reasons removeAllObjects];
+            NSLog( @"SekhVet HP MPR: tilted layout applied (up to %.0f degrees) around (%.1f %.1f %.1f)", tilt, K[0], K[1], K[2]);
+        }
+        else NSLog( @"SekhVet HP MPR: tilted layout NOT applied (camera state unusable) - straight layout stays");
+    }
     NSLog( @"SekhVet Hanging Protocol MPR: %d planes set, %d oblique skipped (preset %@%@)", done, skipped, [self nameForPreset: preset],
           layout ? @", own layout" : @"");
     // SekhVet Paket CS (review finding 3): the result is shown in the window title instead of being dropped.
     NSString *status = zoomed ? [NSString stringWithFormat: NSLocalizedString( @"HP: %@ (completes when the view is un-zoomed)", nil), [self nameForPreset: preset]]
                               : [self statusForPreset: preset done: done of: 3 reasons: reasons];
+    if( tilt > 0) status = [status stringByAppendingFormat: NSLocalizedString( @" (tilted %.0f°)", nil), tilt];   // SekhVet Paket EN
     [self setBadge: status inTitleOfWindow: [c window]];
     return status;
 }
@@ -1165,6 +1211,14 @@ static NSString* sekhmetOrientReason( int r)
     else
         for( NSDictionary *v in layout)
             [s appendFormat: @"|%d%@%@", [[v objectForKey: @"axis"] intValue], [v objectForKey: @"top"], [v objectForKey: @"left"]];
+    // SekhVet Paket EN: a new tilt from "Take from screen" also drops the remembered positions taken under the old one
+    for( NSDictionary *o in [self obliqueViewsOfLayout: layout])
+    {
+        NSArray *n = [o objectForKey: @"n"], *u = [o objectForKey: @"up"];
+        [s appendFormat: @"|o%.2f,%.2f,%.2f/%.2f,%.2f,%.2f/%d%d%.0f", [[n objectAtIndex: 0] floatValue], [[n objectAtIndex: 1] floatValue], [[n objectAtIndex: 2] floatValue],
+         [[u objectAtIndex: 0] floatValue], [[u objectAtIndex: 1] floatValue], [[u objectAtIndex: 2] floatValue],
+         [[o objectForKey: @"xf"] boolValue], [[o objectForKey: @"yf"] boolValue], [[o objectForKey: @"amp"] floatValue]];
+    }
     return s;
 }
 
@@ -1188,33 +1242,106 @@ static NSString* sekhmetOrientReason( int r)
 + (NSArray*) layoutFromMPR:(MPRController*) c error:(NSString**) error
 {
     if( c == nil || [c windowWillClose]) { if( error) *error = NSLocalizedString( @"No MPR window is open.", nil); return nil; }
+    // SekhVet Paket EN (06.11.2026, equine radiologist: "save hanging protocols with an oblique crosshair"): tilted planes
+    // are no longer refused. Each view still gets the plane it is closest to (axis, top/left letters - used by the 2D
+    // viewers, the Orthogonal MPR and the straight part of applyToMPR), and when a view is tilted the three cameras are
+    // kept as directions in patient space ("obl"). applyToMPR lays them around the crossing point of the window it is
+    // applied to. Before, a tilt above ~14 degrees was refused and a smaller one was dropped.
+    float nn[3][3], uu[3][3];
+    for( int i = 0; i < 3; i++)
+    {
+        Camera *cam = [c sekhmetView: i].camera;
+        if( cam == nil || cam.position == nil || cam.focalPoint == nil || cam.viewUp == nil) { if( error) *error = NSLocalizedString( @"The MPR window is not ready yet.", nil); return nil; }
+        float n[3] = { cam.position.x - cam.focalPoint.x, cam.position.y - cam.focalPoint.y, cam.position.z - cam.focalPoint.z };
+        float u[3] = { cam.viewUp.x, cam.viewUp.y, cam.viewUp.z };
+        float len = sqrtf( n[0]*n[0] + n[1]*n[1] + n[2]*n[2]), lu = sqrtf( u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
+        if( !(len > 0) || !(lu > 0) || !isfinite( len) || !isfinite( lu)) { if( error) *error = NSLocalizedString( @"The MPR window is not ready yet.", nil); return nil; }
+        for( int k = 0; k < 3; k++) { nn[i][k] = n[k] / len; uu[i][k] = u[k] / lu; }
+    }
+    // Plane per view: the assignment of the three volume axes to the three views that fits best (a tilt of more than
+    // 45 degrees could otherwise give two views the same main axis).
+    static const int perms[6][3] = { {0,1,2}, {0,2,1}, {1,0,2}, {1,2,0}, {2,0,1}, {2,1,0} };
+    int best = 0; float bestSum = -1;
+    for( int p = 0; p < 6; p++)
+    {
+        float s = fabsf( nn[0][ perms[p][0]]) + fabsf( nn[1][ perms[p][1]]) + fabsf( nn[2][ perms[p][2]]);
+        if( s > bestSum) { bestSum = s; best = p; }
+    }
+    float maxTilt = 0;
+    for( int i = 0; i < 3; i++) maxTilt = MAX( maxTilt, acosf( MIN( 1.f, fabsf( nn[i][ perms[best][i]]))) * 180.f / M_PI);
+    BOOL oblique = maxTilt >= SekhmetObliqueMinDegrees;
+
     NSMutableArray *views = [NSMutableArray array];
-    int used = 0;
     for( int i = 0; i < 3; i++)
     {
         MPRDCMView *v = [c sekhmetView: i];
-        Camera *cam = v.camera;
-        if( cam == nil || cam.position == nil || cam.focalPoint == nil) { if( error) *error = NSLocalizedString( @"The MPR window is not ready yet.", nil); return nil; }
-        float n[3] = { cam.position.x - cam.focalPoint.x, cam.position.y - cam.focalPoint.y, cam.position.z - cam.focalPoint.z };
-        float len = sqrtf( n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
-        if( !(len > 0)) { if( error) *error = NSLocalizedString( @"The MPR window is not ready yet.", nil); return nil; }
-        int ax = sekhmetMainAxis( n, 0);
-        float cosine = fabsf( n[ax]) / len;
-        if( cosine < 0.97f)   // ~14 Grad; schraeger laesst sich keine Anordnung festhalten
-        {
-            if( error) *error = [NSString stringWithFormat: NSLocalizedString( @"View %d is tilted by %.0f°. Rotate the crosshair in steps of 90° only, or switch the preset once to straighten the planes, then try again.", nil),
-                                 i + 1, acos( cosine) * 180. / M_PI];
-            return nil;
-        }
-        if( used & (1 << ax)) { if( error) *error = NSLocalizedString( @"Two views show the same plane.", nil); return nil; }
-        used |= 1 << ax;
+        int ax = perms[best][i];
         NSString *shownLeft = nil, *shownTop = nil;
         [self lettersForView: v left: &shownLeft top: &shownTop];
         NSString *top = [self rawFirstLetter: shownTop], *left = [self rawFirstLetter: shownLeft];
         if( top.length == 0 || left.length == 0) { if( error) *error = NSLocalizedString( @"The orientation letters of a view cannot be read.", nil); return nil; }
-        [views addObject: [NSDictionary dictionaryWithObjectsAndKeys: [NSNumber numberWithInt: ax], @"axis", top, @"top", left, @"left", nil]];
+        NSMutableDictionary *d = [NSMutableDictionary dictionaryWithObjectsAndKeys: [NSNumber numberWithInt: ax], @"axis", top, @"top", left, @"left", nil];
+        if( oblique)
+            [d setObject: [NSDictionary dictionaryWithObjectsAndKeys:
+                           [NSArray arrayWithObjects: @(nn[i][0]), @(nn[i][1]), @(nn[i][2]), nil], @"n",
+                           [NSArray arrayWithObjects: @(uu[i][0]), @(uu[i][1]), @(uu[i][2]), nil], @"up",
+                           @(v.xFlipped), @"xf", @(v.yFlipped), @"yf", @(v.rotation), @"rot", @(v.angleMPR), @"amp", nil] forKey: @"obl"];
+        [views addObject: d];
     }
+    if( [self obliqueViewsOfLayout: views] == nil && oblique) { if( error) *error = NSLocalizedString( @"The tilted planes cannot be read (two views nearly parallel).", nil); return nil; }
     return views;
+}
+
+// SekhVet Paket EN: the tilted cameras of a layout ("obl" per view), checked like a remembered MPR state - unit
+// directions, view-up across the viewing direction, three distinct planes. nil = straight layout or unusable entry
+// (then the layout acts as a straight one).
++ (NSArray*) obliqueViewsOfLayout:(NSArray*) layout
+{
+    if( ![layout isKindOfClass: [NSArray class]] || layout.count != 3) return nil;
+    NSMutableArray *out = [NSMutableArray array];
+    float nn[3][3];
+    for( int i = 0; i < 3; i++)
+    {
+        NSDictionary *e = [layout objectAtIndex: i];
+        NSDictionary *o = [e isKindOfClass: [NSDictionary class]] ? [e objectForKey: @"obl"] : nil;
+        if( ![o isKindOfClass: [NSDictionary class]]) return nil;
+        NSArray *n = [o objectForKey: @"n"], *u = [o objectForKey: @"up"];
+        if( ![n isKindOfClass: [NSArray class]] || ![u isKindOfClass: [NSArray class]] || n.count != 3 || u.count != 3) return nil;
+        float a[3], b[3];
+        for( int k = 0; k < 3; k++)
+        {
+            id x = [n objectAtIndex: k], y = [u objectAtIndex: k];
+            if( ![x isKindOfClass: [NSNumber class]] || ![y isKindOfClass: [NSNumber class]]) return nil;
+            a[k] = [x floatValue]; b[k] = [y floatValue];
+            if( !isfinite( a[k]) || !isfinite( b[k])) return nil;
+        }
+        float la = sqrtf( a[0]*a[0] + a[1]*a[1] + a[2]*a[2]), lb = sqrtf( b[0]*b[0] + b[1]*b[1] + b[2]*b[2]);
+        if( la < 0.5f || lb < 0.5f) return nil;
+        if( fabsf( a[0]*b[0] + a[1]*b[1] + a[2]*b[2]) / (la * lb) > 0.9f) return nil;   // VTK rechnet sonst NaN
+        for( int k = 0; k < 3; k++) nn[i][k] = a[k] / la;
+        [out addObject: o];
+    }
+    for( int p = 0; p < 3; p++)
+        for( int q = p + 1; q < 3; q++)
+            if( fabsf( nn[p][0]*nn[q][0] + nn[p][1]*nn[q][1] + nn[p][2]*nn[q][2]) > 0.9f) return nil;
+    return out;
+}
+
+// SekhVet Paket EN: largest angle between a view of the layout and the plane it stands for (0 = straight layout)
++ (float) tiltOfLayout:(NSArray*) layout
+{
+    NSArray *obl = [self obliqueViewsOfLayout: layout];
+    if( obl == nil) return 0;
+    float t = 0;
+    for( int i = 0; i < 3; i++)
+    {
+        NSArray *n = [[obl objectAtIndex: i] objectForKey: @"n"];
+        int ax = [[[layout objectAtIndex: i] objectForKey: @"axis"] intValue];
+        float a[3] = { [[n objectAtIndex: 0] floatValue], [[n objectAtIndex: 1] floatValue], [[n objectAtIndex: 2] floatValue] };
+        float l = sqrtf( a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+        if( l > 0 && ax >= 0 && ax < 3) t = MAX( t, acosf( MIN( 1.f, fabsf( a[ax]) / l)) * 180.f / M_PI);
+    }
+    return t;
 }
 
 + (MPRController*) frontMPR
@@ -1238,7 +1365,10 @@ static NSString* sekhmetOrientReason( int r)
         [parts addObject: [NSString stringWithFormat: NSLocalizedString( @"%d %@ (top %@, left %@)", nil), (int) i + 1,
                            [planes objectAtIndex: [[v objectForKey: @"axis"] intValue]], [self L: [v objectForKey: @"top"]], [self L: [v objectForKey: @"left"]]]];
     }
-    return [parts componentsJoinedByString: @", "];
+    NSString *s = [parts componentsJoinedByString: @", "];
+    float tilt = [self tiltOfLayout: layout];   // SekhVet Paket EN
+    if( tilt > 0) s = [s stringByAppendingFormat: NSLocalizedString( @"; planes tilted up to %.0f°", nil), tilt];
+    return s;
 }
 
 #pragma mark - Headless-Tests (Umgebungsvariablen, AppController ruft 45 s nach dem Start)
@@ -1275,6 +1405,7 @@ static NSString* sekhmetOrientReason( int r)
     if( sekhvetTesthaken( "SEKHVET_HP_SWITCH_TEST")) [self performSelector: @selector(debugHPSwitch) withObject: nil afterDelay: 20 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
     if( sekhvetTesthaken( "SEKHVET_DOUBLE_MPR_ZOOM_TEST")) [self performSelector: @selector(debugDoubleMPRZoom) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket AT
     if( sekhvetTesthaken( "SEKHVET_MPR_LAYOUT_TEST")) [self performSelector: @selector(debugLayoutSync) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket EH
+    if( sekhvetTesthaken( "SEKHVET_MPR_OFFSET_TEST")) [MPRController performSelector: @selector(sekhmetDebugOffsetSync) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket EL
     if( sekhvetTesthaken( "SEKHVET_MPR_RCLICK_TEST")) [self performSelector: @selector(debugMPRRightClick) withObject: nil afterDelay: 20 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket DQ
 }
 #endif // SEKHVET_TESTHAKEN
@@ -1684,11 +1815,20 @@ static BOOL dqPost = NO;
 // SekhVet Paket AN: einen gemeldeten Fall nachstellen — Ebenen schraeg stellen und die Schicht verschieben ("von der
 // Wirbelsaeule zum Knie gescrollt und neu ausgerichtet"), damit der folgende Protokollwechsel etwas zu richten hat.
 // SEKHVET_MPR_TILT_TEST="<Grad>,<Verschiebung in mm>" (Vorgabe 25,60)
+// SekhVet Paket EN: mehrere Drehungen mit ";" getrennt, je 1 s Abstand, z. B. "35,0,v0;20,0,v2" (doppelt schief wie
+// am Pferde-Tarsus 06.11.2026)
 + (void) debugMPRTilt
 {
     const char *env = sekhvetTesthaken( "SEKHVET_MPR_TILT_TEST");
     if( env == NULL) return;
-    NSArray *parts = [[NSString stringWithUTF8String: env] componentsSeparatedByString: @","];
+    NSArray *specs = [[NSString stringWithUTF8String: env] componentsSeparatedByString: @";"];
+    for( NSUInteger k = 0; k < specs.count; k++)
+        [self performSelector: @selector(debugMPRTiltSpec:) withObject: [specs objectAtIndex: k] afterDelay: k inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugMPRTiltSpec:(NSString*) spec
+{
+    NSArray *parts = [spec componentsSeparatedByString: @","];
     float deg = parts.count > 0 ? [[parts objectAtIndex: 0] floatValue] : 25;
     float shift = parts.count > 1 ? [[parts objectAtIndex: 1] floatValue] : 60;
     // SekhVet Paket AX: dritter Teil "v0".."v2" = Fadenkreuz in dieser Ansicht drehen, also die ANDEREN beiden Ebenen
@@ -1910,9 +2050,9 @@ static BOOL dqPost = NO;
             float cn[3] = { 0, 0, 0 };
             if( cm.position && cm.focalPoint) { cn[0] = cm.position.x - cm.focalPoint.x; cn[1] = cm.position.y - cm.focalPoint.y; cn[2] = cm.position.z - cm.focalPoint.z; }
             float cl = sqrtf( cn[0]*cn[0] + cn[1]*cn[1] + cn[2]*cn[2]); if( cl > 0) for( int k = 0; k < 3; k++) cn[k] /= cl;
-            NSLog( @"SekhVet MPR-Test [%@] Ansicht %d: %@ | normal %.2f %.2f %.2f | Kamera %.2f %.2f %.2f up %.2f %.2f %.2f rot %.0f xf %d yf %d%@", [w title], i, [self debugLettersForView: mv],
+            NSLog( @"SekhVet MPR-Test [%@] Ansicht %d: %@ | normal %.2f %.2f %.2f | Kamera %.4f %.4f %.4f up %.4f %.4f %.4f rot %.0f xf %d yf %d amp %.2f%@", [w title], i, [self debugLettersForView: mv],
                   o[1]*o[5]-o[2]*o[4], o[2]*o[3]-o[0]*o[5], o[0]*o[4]-o[1]*o[3], cn[0], cn[1], cn[2],
-                  cm.viewUp.x, cm.viewUp.y, cm.viewUp.z, mv.rotation, mv.xFlipped, mv.yFlipped,
+                  cm.viewUp.x, cm.viewUp.y, cm.viewUp.z, mv.rotation, mv.xFlipped, mv.yFlipped, mv.angleMPR,
                   (isnan( cn[0]) || isnan( cm.viewUp.x) || isnan( o[0])) ? @" <-- NaN" : @"");
         }
     }

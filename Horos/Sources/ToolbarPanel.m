@@ -73,6 +73,11 @@ static int fixedHeight = 100;
 
 + (void) checkForValidToolbar
 {
+    // SekhVet Paket EK: a toolbar is placed on the first screen when its viewer is created and stayed there when tiling
+    // put the viewer on another one -- an empty bar on a monitor left out with "Don't use this screen"
+    for( ViewerController *v in [ViewerController getDisplayed2DViewers])
+        if( [[v window] screen]) [v.toolbarPanel applicationDidChangeScreenParameters: nil];
+    
     // Check that a toolbar is visible for all screens
     for( NSScreen *s in [NSScreen screens])
     {

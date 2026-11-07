@@ -1,6 +1,6 @@
 # SekhVet — User Guide (English)
 
-Version 1.1.2, build 197 · 29 October 2026
+Version 1.1.3 · 7 November 2026
 
 > **SekhVet is a veterinary DICOM viewer and is not a certified medical device.**
 > It is not cleared by the FDA, not CE-marked and has not undergone any formal validation.
@@ -8,6 +8,11 @@ Version 1.1.2, build 197 · 29 October 2026
 > used for the diagnosis or treatment of humans. Measurements and orientation aids are tools;
 > the interpretation of images and the diagnosis remain the responsibility of the
 > veterinarian. SekhVet is provided "as is", without warranty of any kind (GNU LGPL v3).
+
+> **Version 1.1.3.** New: **archive studies to ZIP** (5.28) and **anonymize** following DICOM
+> PS3.15 Annex E (5.29); also "Don't use this screen" per monitor (5.14), MPR sync with an offset
+> (5.10), tilted planes in hanging protocols (5.2), report templates in the settings import (5.27)
+> and this manual as PDF in the Help menu.
 
 > **Version 1.1.** New since 1.0 (build 174): separate **study databases** on external disks,
 > including ejecting them from within SekhVet (5.25), **overlay with several contrast phases**
@@ -109,7 +114,9 @@ up before a rebuild.
    for subtractions. The series name is shown in up to three lines below the thumbnail, the full
    name as a tooltip.
 4. SekhVet's own windows open inside the viewer area and live in the **Vet Tools** menu. The
-   Help menu only contains **Report a bug** (opens the SekhVet issues page).
+   **Help** menu holds this manual as PDF – **SekhVet Manual (English)** and **SekhVet Manual
+   (German)**, also under Vet Tools – and **Report a bug** (opens the SekhVet issues page). The PDFs
+   ship inside the app, so they work offline and always belong to the installed build.
 
 ## 5. Vet Tools in detail
 
@@ -181,6 +188,16 @@ The last straightened position of a series is remembered per protocol; it is onl
 as the protocol's rules are unchanged. The MPR window title shows the state, e.g. "HP: Head /
 Spine" or "HP: Head / Spine (not applied: oblique)"; **Off** restores the plain title. SekhVet
 asks before "Reset".
+
+**Tilted planes in a protocol.** Take from screen also keeps a tilted crosshair: rotate the
+crosshair until the planes follow the anatomy (e.g. along the third metacarpal bone or a joint
+surface), then press **Take from screen**. The tilt is stored as it is, measured against the
+patient axes of the scan, and every MPR window opened with or switched to this protocol starts
+with the same tilt; the title then shows e.g. "HP: Forelimbs (tilted 35°)". It fits other patients
+as far as they lie alike in the scanner, so correct the crosshair by hand where needed. Left and
+right limbs are not mirrored: for a protocol that serves both sides, take the side that is
+scanned more often. The 2D windows and the orthogonal MPR keep straight planes. **Standard
+layout** removes the tilt together with the arrangement.
 
 **An MPR layout also applies in 2D and in the orthogonal MPR.** If a protocol has a layout, it
 decides the orientation per plane not only in the 3D MPR but also in the 2D windows and in the
@@ -407,6 +424,17 @@ plane position, slab thickness, rotation/flip and the zoom per view (sagittal �
 etc.). Requires the same study and the same Frame of Reference.
 
 - **MPR-Sync** switch in the MPR toolbar (on by default).
+- **Couple with offset: ⌥-click MPR-Sync.** For two series that do not lie on top of each other,
+  e.g. a spine flexed and extended. First switch MPR-Sync off and set both series by hand to the
+  same structure (crosshair on the same vertebra, angle as needed), then ⌥-click. Every window
+  keeps its position, nothing jumps; the button now reads **Offset Sync**. From then on each
+  window follows the movement of the other along its own axes: scrolling 5 mm in one series is
+  5 mm in the other, turning the crosshair turns both by the same angle, zoom keeps its ratio.
+  Flip and window level stay per window. Because the curvature differs between the series, this
+  fits well around the aligned spot and drifts further away: align again there (MPR-Sync off,
+  align, ⌥-click). A plain click switches off, the next one couples absolutely again. An MPR
+  window opened afterwards does not follow until you ⌥-click again. Changing the hanging protocol
+  preset makes the resulting position the new offset.
 - **WL/WW** switch in the MPR toolbar (after Zoom, off by default): on = window level/width
   follows between all MPR windows of the same modality — by mouse, key or the WL/WW menu; also
   between two examinations (prior and follow-up). When switched on, the window you click in
@@ -545,10 +573,17 @@ The classic Horos Locations (DIMSE) remain fully usable.
 Put photos, screenshots, lab reports and referral letters into the study.
 
 - Formats: JPG, PNG, TIFF, GIF, BMP, HEIC, PDF.
-- Fields: patient, ID, birth date, sex, study/series description, modality (OT, XC, ES, DX, US).
-- **Attach to selected study:** takes patient data and Study UID from the study selected in the
-  database.
-- **PDF page by page as images** (150 dpi) or as Encapsulated PDF.
+- **With a study selected** the dialog shows only the file, the target study, series description
+  and modality (OT, XC, ES, DX, US): Return imports, Esc cancels. The window closes and the series
+  appears in the study. Patient data and Study UID come from the study.
+- **Dragging directly onto a study row:** that study gets selected and becomes the target.
+- **New patient** is for images that belong to no study: a name is enough, the fields start
+  empty. The patient ID is generated (`IMP-` plus date and
+  time), so each such import is a patient of its own. For more images of the same animal, select
+  the study and attach. **More details…** reveals ID, birth date, sex, study description (for
+  example the region), date, series description and modality; all of it is optional.
+- **PDF page by page as images** (150 dpi) or as Encapsulated PDF; the choice only appears when a
+  PDF is among the files. Images are written as Secondary Capture (RGB).
 - Files of these types dropped into the database or chosen via **File › Import** are routed
   to this dialog automatically.
 
@@ -570,8 +605,14 @@ Put photos, screenshots, lab reports and referral letters into the study.
     whether to set it up (**Set Up Screens…** opens this window).
   - The window lists the monitors by name and place ("2 · DELL U2723QE (right)"), with the
     recognised workplace above them.
+  - **Don't use this screen** (last entry of a monitor's popup): SekhVet leaves this monitor out
+    in this combination. No viewers and no new windows open there; the database window and other
+    open windows move to a monitor in use. Any other entry of the popup brings the monitor back.
+    At least one monitor stays in use, so the entry is disabled on the last one. A window dragged
+    there by hand stays; viewers return at the next tiling. It is the same list as **Screens
+    used for viewers**, except that that setting does not move any windows.
   - **Identify Screens** shows number, name and viewer area on every monitor for a few seconds;
-    the area is tinted blue.
+    the area is tinted blue, a monitor left out grey.
   - **Use Front Viewer's Place** (also in the **Screen** popup as **Use This Window's Place**):
     drag and size a viewer window to where viewers should go, then click. Close to a half or a
     third, SekhVet snaps to it; otherwise the exact rectangle applies.
@@ -595,9 +636,16 @@ Put photos, screenshots, lab reports and referral letters into the study.
   and acquisition duration. **CT** has its own entry that shows kVp, mA and mAs at the bottom left;
   CBCT studies are stored as modality CT and get the same. A layout you saved yourself is kept.
 - **Appearance:** System / Light / Dark, default Dark.
+- **Toolbar pictures:** Small animal / Equine. The pictures of the 3D and MPR buttons and of the
+  axial, dorsal and sagittal buttons, from small-animal CT (default) or from equine CT (fetlock,
+  digit, head, cervical spine). Changes at once, also in open windows.
 - **Modality colours:** study and series rows in the database tinted by modality (CT blue, MR
   violet, radiographs green, US orange …). Can be switched off.
 - **Magnetic windows:** off by default; windows stay freely movable.
+- **Buttons that do not fit (More):** on a small screen or with two MPR windows side by side the toolbar
+  hides buttons behind ». **More** at the left end of the 2D and MPR toolbars (or Vet Tools › Show Hidden
+  Toolbar Buttons, **⌥⌘T**) opens them as a strip below the toolbar, fully usable (popups, sliders,
+  switches). Esc, a click into the image or **More** again closes it; the toolbar itself stays as it is.
 - **MPR:** hit zones, static cursor, MPR sync, tiling, zoom sync, WL/WW sync, view sizes.
 - The display rows (Screen Area) follow newly connected displays automatically; the values
   belong to the current workplace (see above).
@@ -892,8 +940,16 @@ found; later it is always available via **File › Import** or **Vet Tools**.
   OsiriX Lite. Several hits are listed under **Source**, the most recently changed one first.
 - **Groups** (all checked by default): DICOM nodes · listener (AE title, port) · hotkeys ·
   window / CLUT / opacity presets · display (ROI colours, annotations, hanging protocols, default
-  tool) · query/retrieve settings. The database location and "Horos Data" are never touched;
-  studies are copied by 5.18.
+  tool) · query/retrieve settings · report templates. The database location and "Horos Data" are
+  never changed; studies are copied by 5.18.
+- **Report templates**: the Pages and Word templates (`PAGES TEMPLATES`, `WORD TEMPLATES`), the HTML
+  templates (`HTML_TEMPLATES`) and `ReportTemplate.rtf/.odt` are copied from the data folder of the
+  source ("Horos Data" / "OsiriX Data", also at its own database location) into the SekhVet data
+  folder. A Pages or Word template with the same name but other content is added beside it as
+  "<name> (from Horos)", so nothing is lost; HTML and RTF/ODT templates have fixed names and are
+  only replaced with **Overwrite** (the previous ones go to the backup folder). The templates then
+  appear at the **Report** button of the database when Pages or Word is the report type. Reports
+  already written for existing studies are not part of this.
 - **Add, do not replace:** whatever you have already set in SekhVet stays. Only what is missing
   is filled in; lists are merged (nodes equal by AE + address + port, keys per function, presets
   per name). The checkbox **Overwrite existing SekhVet settings** (off by default) turns this
@@ -923,6 +979,80 @@ found; later it is always available via **File › Import** or **Vet Tools**.
 - Without a source the dialog says "Nothing to take over". The first-start dialog appears once;
   via the menu it is always available.
 
+### 5.28 Archive studies to ZIP (File › Archive Studies to ZIP… or Vet Tools) *(new in 1.1.3)*
+
+For old cases that should leave the computer: every study becomes **one ZIP file** on a disk of
+your choice, sorted into one folder per year, named `YYYY-MM-DD_<patient>_<ID>_<modality>_<study>.zip`.
+Inside, every series is a folder `S001_<series>` with `IM00001.dcm` … The ZIPs can be read into
+SekhVet, Horos or OsiriX again at any time (unpack, drag the folder into the database window).
+
+- **Source:** *This SekhVet database*, while SekhVet keeps running, or *Other database folder* —
+  "Horos Data" or "OsiriX Data", **only read** (a copy of `Database.sql` is read, nothing is written
+  there and nothing is ever deleted there).
+- **Studies:** *All*, *Examined more than 1 / 2 / 5 years ago*, or *Examined from … to …* (by the
+  date of the examination). *Only the studies selected in the database* takes exactly the studies selected in the database
+  window (Cmd-click for several); the dates then do not apply and are greyed out, and the number of
+  selected studies is shown after the checkbox.
+- **Target:** a folder, usually on an external disk. It must be **exFAT or APFS**; on FAT32 a study
+  above 4 GB cannot be written (shown in red when you choose the folder). *One folder per year* is
+  on by default; *Compress* makes smaller ZIPs but takes longer.
+- **Count** shows the number of studies, files and GB and the first file names, without writing.
+  **Export…** asks once more with the free space of the target.
+- Every ZIP is written as `.part`, then **read back completely** (number of entries and every
+  checksum) and only then gets its name. `export_protokoll.csv` (opens in Excel/Numbers) has one line
+  per study: *ok*, *unvollstaendig* (images that the database knows but that are gone from the
+  disk; they are listed in `fehlende_dateien.txt`) or *fehler*.
+- **Continue later:** a second run skips everything already exported and continues where the first
+  one stopped (Stop, disk removed, power gone); leftover `.part` files are removed. The format is the
+  same as that of the separate script `horos_export.py`, so both can continue the same archive.
+- **Then delete from SekhVet** (off by default, only for this SekhVet database): after the run
+  SekhVet asks *"Delete n exported studies (x GB)?"*. Only studies with status *ok* whose ZIP was
+  read back completely are offered; just before deleting, the number of images is compared once
+  more (a study that got new images meanwhile stays). Deletion is the normal SekhVet deletion
+  (locked studies stay; albums and linked files ask as usual). Deleted studies are listed in
+  `geloescht_protokoll.txt` next to the protocol. If nothing can be deleted, the window says so
+  (*"Nothing deleted …"*).
+- **Empty entries:** studies whose images were only **linked** at import (not copied into the
+  database) lose their images when the original folder (e.g. in Downloads) is deleted; they stay in
+  the list. The export then reports *"the images were only linked from … and are no longer there"*.
+  With *Then delete from SekhVet* checked, SekhVet also asks *"Remove n empty entries?"* — only for
+  studies with not a single file left, checked again right before removing. No images are lost, but
+  the entry's comments and report links go too. The entries are listed as *leer* in
+  `geloescht_protokoll.txt`.
+- The window can be closed while the export runs; the Mac does not go to sleep during the run.
+
+### 5.29 Anonymize (toolbar button "Anonymize" or context menu) *(new in 1.1.3)*
+
+In Horos, "Anonymize" only replaced the fields ticked in the dialog. Everything else stayed in the
+file: practice name and address, station name and serial number, the birth date (if not ticked),
+the device's original UIDs, all private tags and anything inside sequences. The export folder even
+carried the real patient ID in its name.
+
+After the dialog's fields, SekhVet **always** applies a fixed profile following DICOM PS3.15
+Annex E, when saving to a folder, for *Add* and *Replace*, and when burning a disc:
+
+- **Removed:** institution, address, department, station name, serial numbers and device IDs,
+  physicians and operators, owner (*Responsible Person/Organization*), other patient IDs and
+  names, comments, request and scheduling data, overlays, header icons, the content of SR
+  documents (e.g. the dose report) and **all private tags** (e.g. Siemens CSA).
+- **Emptied:** name, ID, birth date, accession number, study ID, referring physician, unless the
+  dialog sets a value. What the dialog says wins.
+- **New UIDs:** all UIDs (study, series, image, frame of reference, references). The same original
+  UID always gives the same new UID on this computer, so series stay together, localizer
+  references and MPR keep working, also across several exports. Without this computer's key the
+  new UIDs cannot be traced back.
+- **Kept:** sex, age, weight, species, breed, neutered status, examination dates (unless replaced
+  in the dialog), manufacturer, model, software version, all acquisition parameters. Study and
+  series description and protocol name stay too, with any words from the patient name, ID and
+  owner name cut out.
+- The files carry *Patient Identity Removed = YES* and the method. Folders are named after the ID
+  from the dialog, otherwise "Anonymized".
+- **Burned-in text:** the profile only changes the header. For images that may show the name in
+  the pixels (dose screen "Patient Protocol", screenshots, ultrasound, photos) a notice with the
+  series names appears at the end. Look at those images before passing them on, or leave them out.
+- Keep private tags (special cases only, off by default):
+  `defaults write vet.kappa1.sekhvet.horos SekhmetAnonymizeKeepPrivateTags -bool YES`.
+
 ## 6. Behaviour that differs from Horos
 
 | Topic | Horos | SekhVet |
@@ -948,14 +1078,28 @@ found; later it is always available via **File › Import** or **Vet Tools**.
 | Update check | hourly against the Horos server | optional, once a day against GitHub; notice only |
 | Horos Cloud | plugin | removed |
 | Data folder | Horos Data | SekhVet Data |
-| Help menu | Horos help, forums | only "Report a bug" |
+| Help menu | Horos help, forums | manual DE/EN as PDF, "Report a bug" |
 | ⌘H | hides the program | swaps / rotates windows (5.17) |
 
 All SekhVet windows open inside the viewer area. All SekhVet toolbar buttons can be moved or
 removed via **Customize Toolbar**; new buttons appear once automatically, and stay away if you
 remove them.
 
-## 7. Status of 1.1.2, limitations and known restrictions (build 197)
+## 7. Status of 1.1.3, limitations and known restrictions
+
+**New in 1.1.3, tested on few devices so far:**
+
+- **Archive studies to ZIP** (5.28): tested on one device with an exFAT disk, with and without
+  deleting afterwards, and against the separate script `horos_export.py` (November 2026).
+- **Anonymize** (5.29), reworked after DICOM PS3.15 Annex E: checked on CT studies from Siemens
+  (November 2026). Text burned into the pixels is not removed, see 5.29.
+- **Don't use this screen** (5.14): tested on a clinic computer with several monitors and on a
+  laptop (November 2026).
+- **MPR sync with offset** (5.10, ⌥-click MPR-Sync): tested on one device (November 2026).
+- **Tilted planes in a hanging protocol** (5.2), **equine toolbar pictures** and the **More**
+  strip (5.14): tested on one device (November 2026).
+- **Report templates** in the settings import (5.27) and the simpler **image import** (5.13):
+  tested on one device (October/November 2026).
 
 **New in 1.1.2, tested on few devices so far:**
 

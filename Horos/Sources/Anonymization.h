@@ -53,6 +53,9 @@
 +(BOOL)tagsValues:(NSArray*)a1 isEqualTo:(NSArray*)a2;
 
 +(NSDictionary*)anonymizeFiles:(NSArray*)files dicomImages: (NSArray*) dicomImages toPath:(NSString*)dirPath withTags:(NSArray*)intags;
+#if SEKHVET_TESTHAKEN
++ (void) debugFromEnvironment; // SekhVet Paket ES: SEKHVET_ANONYMIZE_TEST=<Study UID>|<Zielordner>
+#endif
 
 +(NSString*) templateDicomFile;
 

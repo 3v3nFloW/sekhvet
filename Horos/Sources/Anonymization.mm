@@ -60,6 +60,8 @@
 #include <GDCM/gdcmDefs.h>
 #include <GDCM/gdcmAnonymizer.h>
 #include <GDCM/gdcmWriter.h>
+#include "SekhmetDeidentify.h" // SekhVet Paket ES: PS3.15-Profil nach den Ersetzungen aus dem Dialog
+#import "SekhmetTesthaken.h"   // SekhVet Paket ES: Testhaken nur mit Build-Flag SEKHVET_TESTHAKEN=1
 
 static NSString *templateDicomFile = nil;
 
@@ -305,6 +307,15 @@ static NSString *templateDicomFile = nil;
 	return s;	
 }
 
+// SekhVet Paket ES: Pixeldaten koennen den Namen tragen (Dosisbild, Bildschirmfoto, US) - das Profil aendert nur die Kopfdaten
++ (void) warnBurnedIn: (NSString*) series
+{
+    if( sekhvetTesthaken( "SEKHVET_ANONYMIZE_TEST")) { NSLog( @"SekhVet Anonymisierungs-Test Warnung eingebrannt:\n%@", series); return; } // nie einen Testlauf blockieren
+    NSRunAlertPanel( NSLocalizedString( @"Check the images before sharing", nil),
+        NSLocalizedString( @"The header data was de-identified. Some images may still show the patient or owner name in the pixels (dose screens, screenshots, ultrasound):\n\n%@\n\nOpen them and check before you pass the study on.", nil),
+        NSLocalizedString( @"OK", nil), nil, nil, series);
+}
+
 + (void) error: (NSString*) s
 {
     NSRunCriticalAlertPanel( NSLocalizedString( @"Error", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, s);
@@ -453,6 +464,18 @@ static NSString *templateDicomFile = nil;
     BOOL anonymationSuccess = YES;
     NSMutableArray* producedAnonFiles = [NSMutableArray arrayWithCapacity: files.count];
     
+    // SekhVet Paket ES: Profil-Kontext fuer diesen Lauf. Vom Dialog ersetzte Tags laesst das Profil auf oberster Ebene stehen.
+    sekhvet_deid::Context deidCtx;
+    deidCtx.salt = sekhvet_deid::InstallationSalt();
+    deidCtx.removePrivateTags = ![[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetAnonymizeKeepPrivateTags"];
+    for (NSArray* replacingItem in tags)
+    {
+        DCMAttributeTag* tag = [replacingItem objectAtIndex:0];
+        deidCtx.userTags.insert( gdcm::Tag(tag.group, tag.element) );
+    }
+    std::vector<sekhvet_deid::Result> deidResults;
+    NSMutableOrderedSet* burnedInSeries = [NSMutableOrderedSet orderedSet];
+    
     for (NSString* f in producedFiles)
     {
         // Sekhmet (DD): Dateisystem-Darstellung statt defaultCStringEncoding (MacRoman) - mit Umlaut im Zielpfad
@@ -489,6 +512,9 @@ static NSString *templateDicomFile = nil;
             {
                 NSStringEncoding encoding =
                 [NSString encodingForDICOMCharacterSet:[[DicomFile getEncodingArrayForFile: f] objectAtIndex: 0]]; // Sekhmet (DD): Zeichensatz dieser Datei, nicht der letzten
+                
+                deidCtx.encoding = encoding;
+                sekhvet_deid::BeginFile( file, deidCtx ); // SekhVet Paket ES: Name/ID merken, bevor der Dialog sie ersetzt
                 
                 std::vector< std::pair<gdcm::Tag, std::string> > replace_tags;
                 for (NSArray* replacingItem in tags)
@@ -530,6 +556,10 @@ static NSString *templateDicomFile = nil;
                     anonymationSuccess = NO;
                 }
                 
+                // SekhVet Paket ES: alles, was der Dialog nicht abdeckt (Institution, Geraet, Geburtsdatum, UIDs,
+                // private Tags, Sequenzen) nach PS3.15 Annex E
+                sekhvet_deid::Result deidResult = sekhvet_deid::Deidentify( file, deidCtx );
+                
                 /////////////////////////////
                 /////////////////////////////
                 /////////////////////////////
@@ -566,6 +596,12 @@ static NSString *templateDicomFile = nil;
                 else
                 {
                     [producedAnonFiles addObject:_outfilename];
+                    deidResults.push_back( deidResult ); // SekhVet Paket ES: parallel zu producedAnonFiles
+                    if (deidResult.mayHaveBurnedInText)
+                    {
+                        NSString* sd = [NSString stringWithCString: deidResult.seriesDescription.c_str() encoding: deidResult.encoding];
+                        [burnedInSeries addObject: sd.length ? sd : NSLocalizedString( @"(series without description)", nil)];
+                    }
                 }
             }
         }
@@ -619,6 +655,12 @@ static NSString *templateDicomFile = nil;
         {
             NSMutableArray* dicomSeries = [NSMutableArray array];
             
+            // SekhVet Paket ES: Patienten-ID fuer den Ordnernamen nur aus dem Dialog, nie die echte
+            NSString* anonPatientID = nil;
+            for (NSArray* replacingItem in tags)
+                if ([[[replacingItem objectAtIndex:0] name] isEqualToString: @"PatientID"] && replacingItem.count > 1)
+                    anonPatientID = [[replacingItem objectAtIndex:1] description];
+            
             for (int i = 0; i < [dicomImages count]; i++)
             {
                 DicomImage *image = [dicomImages objectAtIndex: i];
@@ -634,18 +676,26 @@ static NSString *templateDicomFile = nil;
                     NSString* ext = [tempFilePath pathExtension];
                     NSString* fileDirPath = nil;
                     
-                    if( [image.series.study.patientID length] > 0)
+                    // SekhVet Paket ES: Ordnernamen aus den anonymisierten Werten - vorher stand die echte Patienten-ID
+                    // und die ungereinigte Beschreibung im Pfad
+                    if( [anonPatientID length] > 0)
                     {
-                        fileDirPath = [dirPath stringByAppendingPathComponent: [NSString stringWithFormat: NSLocalizedString( @"Anonymized - %@", nil), [Anonymization cleanStringForFile:image.series.study.patientID]]];
+                        fileDirPath = [dirPath stringByAppendingPathComponent: [NSString stringWithFormat: NSLocalizedString( @"Anonymized - %@", nil), [Anonymization cleanStringForFile:anonPatientID]]];
                     }
                     else
                     {
                         fileDirPath = [dirPath stringByAppendingPathComponent: NSLocalizedString( @"Anonymized", nil)];
                     }
                     
-                    fileDirPath = [fileDirPath stringByAppendingPathComponent: [Anonymization cleanStringForFile: image.series.study.studyName]];
+                    sekhvet_deid::Result dr = i < (int) deidResults.size() ? deidResults[i] : sekhvet_deid::Result();
+                    NSString* studyFolder = [NSString stringWithCString: dr.studyDescription.c_str() encoding: dr.encoding];
+                    NSString* seriesName = [NSString stringWithCString: dr.seriesDescription.c_str() encoding: dr.encoding];
+                    if( studyFolder.length == 0) studyFolder = NSLocalizedString( @"Study", nil);
+                    if( seriesName.length == 0) seriesName = NSLocalizedString( @"Series", nil);
                     
-                    fileDirPath = [fileDirPath stringByAppendingPathComponent: [Anonymization cleanStringForFile: [NSString stringWithFormat:@"%@ - %@", image.series.name, image.series.id]]];
+                    fileDirPath = [fileDirPath stringByAppendingPathComponent: [Anonymization cleanStringForFile: studyFolder]];
+                    
+                    fileDirPath = [fileDirPath stringByAppendingPathComponent: [Anonymization cleanStringForFile: [NSString stringWithFormat:@"%@ - %@", seriesName, image.series.id]]];
                     
                     @try
                     {
@@ -724,6 +774,9 @@ static NSString *templateDicomFile = nil;
     
 	[splash close];
     
+    if( filenameTranslation && burnedInSeries.count)
+        [self performSelectorOnMainThread: @selector(warnBurnedIn:) withObject: [[burnedInSeries array] componentsJoinedByString: @"\n"] waitUntilDone: NO];
+    
     //////////////////////
     //////////////////////
     //////////////////////
@@ -733,5 +786,30 @@ static NSString *templateDicomFile = nil;
 	return [[filenameTranslation copy] autorelease];
 }
 
+
+#if SEKHVET_TESTHAKEN
+// SEKHVET_ANONYMIZE_TEST=<Study Instance UID>|<Zielordner>: die Studie wie "Save As..." mit Name/ID ersetzt anonymisieren.
+// Ergebnis (Original -> neue Datei) als JSON nach /tmp/sekhvet-anonymize-test.json, die Pruefung macht anonymisierung-e2e.sh.
++ (void) debugFromEnvironment
+{
+    NSArray *p = [[NSString stringWithUTF8String: sekhvetTesthaken( "SEKHVET_ANONYMIZE_TEST")] componentsSeparatedByString: @"|"];
+    NSMutableArray *imgs = [NSMutableArray array], *paths = [NSMutableArray array];
+    NSManagedObjectContext *ctx = [[[BrowserController currentBrowser] database] managedObjectContext];
+    [ctx lock];
+    NSFetchRequest *fr = [NSFetchRequest fetchRequestWithEntityName: @"Study"];
+    [fr setPredicate: [NSPredicate predicateWithFormat: @"studyInstanceUID == %@", [p objectAtIndex: 0]]];
+    for( DicomStudy *st in [ctx executeFetchRequest: fr error: NULL])
+        for( DicomImage *im in [st images])
+            if( [[im fileType] isEqualToString: @"DICOM"]) { [imgs addObject: im]; [paths addObject: [im completePath]]; }
+    [ctx unlock];
+    NSArray *tags = [NSArray arrayWithObjects:
+                     [NSArray arrayWithObjects: [DCMAttributeTag tagWithName: @"PatientsName"], @"ANONYMIZED", nil],
+                     [NSArray arrayWithObjects: [DCMAttributeTag tagWithName: @"PatientID"], @"ANON-1", nil], nil];
+    NSDictionary *r = [self anonymizeFiles: paths dicomImages: imgs toPath: [p objectAtIndex: 1] withTags: tags];
+    NSLog( @"SekhVet Anonymisierungs-Test: %lu Bilder, %lu geschrieben", (unsigned long) imgs.count, (unsigned long) r.count);
+    [[NSJSONSerialization dataWithJSONObject: r ? r : @{} options: NSJSONWritingPrettyPrinted error: NULL] writeToFile: @"/tmp/sekhvet-anonymize-test.json" atomically: YES];
+    NSLog( @"SekhVet Anonymisierungs-Test fertig");
+}
+#endif
 
 @end

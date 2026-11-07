@@ -43,6 +43,14 @@ running) or on the same one (then never run both at once). 1.1.2 also carries th
 test builds: optional view-size sync between the two MPR windows (Vet Tools › Display), no stripes on
 oblique thin slabs, measurements in HU again, and film / DICOM screen-capture export of the whole view.
 
+SekhVet 1.1.3 adds **Archive Studies to ZIP** (one ZIP per study on an external disk, sorted by year,
+with a protocol, resumable, optionally deleting what was exported) and a reworked **Anonymize** that
+follows DICOM PS3.15 Annex E (practice, device and owner data, private tags and all UIDs are handled,
+not only the fields in the dialog). Smaller additions: “Don't use this screen” per monitor, MPR sync
+with an offset (⌥-click), tilted planes in hanging protocols, equine toolbar pictures, a “More” strip
+for toolbar buttons that do not fit, report templates in the settings import, a simpler image import,
+and both manuals as PDF in the Help menu.
+
 | Function | Status |
 |---|---|
 | Orientation letters, hanging protocol in 2D and MPR (also curved and orthogonal), opening protocols, window presets | in daily use |
@@ -59,6 +67,9 @@ oblique thin slabs, measurements in HU again, and film / DICOM screen-capture ex
 | Subtraction by location (Horos fusion, repaired) | **new**, checked on CT and MR |
 | Measurement navigator; DICOMweb institution filter and automatic refresh | **new**, tested on one device since October 2026 |
 | Ultrasound calibration from a neighbouring image | **new**, one device tested (Mindray Vetus 9), enabled for Mindray only by default |
+| Archive studies to ZIP (resumable, optional delete afterwards) | **new in 1.1.3**, tested on one device with an exFAT disk |
+| Anonymize after DICOM PS3.15 Annex E | **new in 1.1.3**, checked on CT studies from Siemens; burned-in text is not removed |
+| Don't use this screen; MPR sync with offset; tilted hanging-protocol planes | **new in 1.1.3**, tested on one or two devices |
 | Update check against GitHub | **new**, can only be judged in use with the next release |
 | macOS 27 | tested in a test installation (double MPR with a large CT, double-click zoom); daily use is on macOS 26 |
 

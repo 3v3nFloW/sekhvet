@@ -54,4 +54,5 @@
 - (NSObject<NSCoding>*)columnState;
 - (NSArray*) allColumns __deprecated; // just use tableColumns
 
+- (void) sekhmetSelectRowForFiles:(NSArray*) fileArray atPoint:(NSPoint) p;
 @end

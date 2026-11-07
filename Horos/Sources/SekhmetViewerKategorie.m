@@ -23,6 +23,7 @@
 #import "SekhmetUSKalibrierung.h"
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ
 #import "SekhmetMessNavigator.h" // SekhVet Paket DO
+#import "SekhmetToolbarMore.h" // SekhVet Paket EP
 #import "DCMPix.h"
 #import <objc/runtime.h>
 
@@ -153,6 +154,7 @@ NSString* const SekhmetReportPilotViewerToolbarItemIdentifier = @"SekhmetReportP
         if( present == NO) [toolbar insertItemWithItemIdentifier: SekhmetReportPilotViewerToolbarItemIdentifier atIndex: [[toolbar items] count]];
         [ud setBool: YES forKey: @"SekhmetReportPilotViewerToolbarInserted"];
     }
+    [SekhmetToolbarMore ensureItemInToolbar: toolbar defaultsKey: @"SekhmetToolbarMoreInserted"]; // SekhVet Paket EP: "More" einmalig ganz links
 }
 
 - (IBAction) sekhmetScreenAreaChanged:(id) sender

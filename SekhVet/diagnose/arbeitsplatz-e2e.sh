@@ -5,13 +5,13 @@
 # Every workplace must get back its own area, viewer screens and database window place; the first one takes over the
 # settings from before the update. The SekhVet prefs are saved before and restored afterwards.
 export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
-APP=~/Projects/horos-vet/build/Build/Products/Release/Horos.app/Contents/MacOS/SekhVet
+APP=~/Projects/horos-vet/build-test/Build/Products/Release/Horos.app/Contents/MacOS/SekhVet
 PREFS=~/Library/Preferences/vet.kappa1.sekhvet.horos.plist
 W=${TMPDIR:-/tmp}/sekhvet-arbeitsplatz-e2e; rm -rf $W; mkdir -p $W
 pgrep -f "MacOS/SekhVet" >/dev/null && { echo "SekhVet laeuft schon -- Abbruch"; exit 1; }
 cp $PREFS $W/prefs-vorher.plist
 restore() {
-  pkill -f "Release/Horos.app/Contents/MacOS/SekhVet"; sleep 2
+  pkill -f "build-test/Build/Products/Release/Horos.app/Contents/MacOS/SekhVet"; sleep 2
   defaults import $PREFS $W/prefs-vorher.plist   # merges: keys the run added stay, so delete them
   for k in $(python3 -c 'import plistlib,subprocess,sys; v=plistlib.load(open(sys.argv[1],"rb")); n=plistlib.loads(subprocess.run(["defaults","export",sys.argv[2],"-"],capture_output=True).stdout); print(" ".join(k for k in n if k not in v))' $W/prefs-vorher.plist $PREFS); do defaults delete $PREFS $k; done
   defaults export $PREFS - | plutil -convert xml1 -o $W/prefs-nachher.xml -
@@ -61,8 +61,12 @@ expect 4B 1 "NonViewerScreens  usedForViewers 1 db \{\{300, 200\}, \{800, 500\}\
 expect 4B 1 "take from window .* -> 1" "odd window place taken"
 expect 4B 1 "screen 1 .* mode 9 area \{\{600, [0-9]+\}, \{700, 700\}\}" "pixel rectangle"
 
-run 5A "$A" "show"
+run 5A "$A" "show|leftout:1 1|viewer:0|show"
 expect 5A 1 "screen 1 '10ac-a0c4' .* mode 2 " "A after B's pixel rectangle: still right half"
 expect 5A 1 "NonViewerScreens  usedForViewers 1 " "A: screen 1 for viewers (changed in run 3)"
+# Paket EK: one screen alone is never left out, whatever the Horos list says. Real monitors: monitor-auslassen-e2e.sh
+expect 5A 1 "leftout 1 1 -> 0" "the only screen cannot be left out"
+expect 5A 1 "NonViewerScreens [0-9]+ usedForViewers 0 " "Horos list holds the only screen (as the laptop alone can)"
+expect 5A 2 "leftOut screen 1 = 0 " "... and it still does not count as left out"
 echo; echo "$ok ok, $bad failed (logs in $W)"
 [ $bad -eq 0 ]

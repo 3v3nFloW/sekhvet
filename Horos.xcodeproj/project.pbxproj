@@ -1027,6 +1027,8 @@
 		5EC0000000000000000002D5 /* SekhmetRestrictedUnarchiver.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002D4 /* SekhmetRestrictedUnarchiver.m */; };
 		5EC0000000000000000002B2 /* SekhmetUpdate.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002B1 /* SekhmetUpdate.m */; };
 		5EC0000000000000000002F2 /* SekhmetSettingsImport.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F1 /* SekhmetSettingsImport.m */; };
+		5EC0000000000000000002F5 /* SekhmetToolbarMore.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F4 /* SekhmetToolbarMore.m */; };
+		5EC0000000000000000002F8 /* SekhmetArchivExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F7 /* SekhmetArchivExport.m */; };
 		5EC0000000000000000002C2 /* SekhmetLupe.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002C1 /* SekhmetLupe.m */; };
 		5EC0000000000000000002D8 /* SekhmetMessNavigator.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002D7 /* SekhmetMessNavigator.m */; };
 		5EC0000000000000000002DB /* SekhmetStudienDB.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002DA /* SekhmetStudienDB.m */; };
@@ -1497,6 +1499,7 @@
 		ABBB64AD063587B200D9531F /* 2DBlending.tif in Resources */ = {isa = PBXBuildFile; fileRef = ABBB647B063587B200D9531F /* 2DBlending.tif */; };
 		ABBB64AE063587B200D9531F /* 3D.tif in Resources */ = {isa = PBXBuildFile; fileRef = ABBB647C063587B200D9531F /* 3D.tif */; };
 		ABBB64B2063587B200D9531F /* Axial.tif in Resources */ = {isa = PBXBuildFile; fileRef = ABBB6480063587B200D9531F /* Axial.tif */; };
+		FF11BAAC845B0CD60DB20750 /* Equine in Resources */ = {isa = PBXBuildFile; fileRef = 861B9A55928D0BDB54FA2187 /* Equine */; };
 		ABBB64B3063587B200D9531F /* BSRSettings.tif in Resources */ = {isa = PBXBuildFile; fileRef = ABBB6481063587B200D9531F /* BSRSettings.tif */; };
 		ABBB64B4063587B200D9531F /* BestRendering.pdf in Resources */ = {isa = PBXBuildFile; fileRef = ABBB6482063587B200D9531F /* BestRendering.pdf */; };
 		ABBB64B7063587B200D9531F /* Cor.tif in Resources */ = {isa = PBXBuildFile; fileRef = ABBB6485063587B200D9531F /* Cor.tif */; };
@@ -4290,6 +4293,7 @@
 		ABBB647B063587B200D9531F /* 2DBlending.tif */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = 2DBlending.tif; sourceTree = "<group>"; };
 		ABBB647C063587B200D9531F /* 3D.tif */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = 3D.tif; sourceTree = "<group>"; };
 		ABBB6480063587B200D9531F /* Axial.tif */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = Axial.tif; sourceTree = "<group>"; };
+		861B9A55928D0BDB54FA2187 /* Equine */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Equine; sourceTree = "<group>"; };
 		ABBB6481063587B200D9531F /* BSRSettings.tif */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = BSRSettings.tif; sourceTree = "<group>"; };
 		ABBB6482063587B200D9531F /* BestRendering.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = BestRendering.pdf; sourceTree = "<group>"; };
 		ABBB6485063587B200D9531F /* Cor.tif */ = {isa = PBXFileReference; lastKnownFileType = image.tiff; path = Cor.tif; sourceTree = "<group>"; };
@@ -4382,6 +4386,10 @@
 		5EC0000000000000000002B3 /* SekhmetUpdate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetUpdate.h; sourceTree = "<group>"; };
 		5EC0000000000000000002F1 /* SekhmetSettingsImport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetSettingsImport.m; sourceTree = "<group>"; };
 		5EC0000000000000000002F3 /* SekhmetSettingsImport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetSettingsImport.h; sourceTree = "<group>"; };
+		5EC0000000000000000002F4 /* SekhmetToolbarMore.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetToolbarMore.m; sourceTree = "<group>"; };
+		5EC0000000000000000002F6 /* SekhmetToolbarMore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetToolbarMore.h; sourceTree = "<group>"; };
+		5EC0000000000000000002F7 /* SekhmetArchivExport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetArchivExport.m; sourceTree = "<group>"; };
+		5EC0000000000000000002F9 /* SekhmetArchivExport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetArchivExport.h; sourceTree = "<group>"; };
 		5EC0000000000000000002C1 /* SekhmetLupe.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetLupe.m; sourceTree = "<group>"; };
 		5EC0000000000000000002C3 /* SekhmetLupe.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetLupe.h; sourceTree = "<group>"; };
 		5EC0000000000000000002D7 /* SekhmetMessNavigator.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetMessNavigator.m; sourceTree = "<group>"; };
@@ -7262,6 +7270,7 @@
 				ABB36D7F0AF2548C00DBEEA2 /* available.tif */,
 				ABB36D7E0AF2548C00DBEEA2 /* away.tif */,
 				ABBB6480063587B200D9531F /* Axial.tif */,
+				861B9A55928D0BDB54FA2187 /* Equine */,
 				ABD559F70AEE146900108895 /* AxialSmall.tif */,
 				A9B23D2D15CFE972000E47C3 /* Axis.pdf */,
 				ABBB6482063587B200D9531F /* BestRendering.pdf */,
@@ -7638,6 +7647,10 @@
 				5EC0000000000000000002B1 /* SekhmetUpdate.m */,
 				5EC0000000000000000002F3 /* SekhmetSettingsImport.h */,
 				5EC0000000000000000002F1 /* SekhmetSettingsImport.m */,
+				5EC0000000000000000002F6 /* SekhmetToolbarMore.h */,
+				5EC0000000000000000002F4 /* SekhmetToolbarMore.m */,
+				5EC0000000000000000002F9 /* SekhmetArchivExport.h */,
+				5EC0000000000000000002F7 /* SekhmetArchivExport.m */,
 				5EC0000000000000000002C3 /* SekhmetLupe.h */,
 				5EC0000000000000000002C1 /* SekhmetLupe.m */,
 				5EC0000000000000000002D9 /* SekhmetMessNavigator.h */,
@@ -10006,6 +10019,7 @@
 				ABF307FB1443330100BBC96A /* Copy Scripts */,
 				99BA4CC920A4AFFA00B5CD02 /* Copy Embedded Plugins */,
 				59F69A4E1056328D008585F5 /* API */,
+				C2BC16B10D71C47763E8A80D /* SekhVet Manuals */,
 				CE48FEFE181E486C00A0910B /* Git Hash */,
 				CED88262125064F70085A861 /* CodeSigning */,
 			);
@@ -10157,6 +10171,7 @@
 				ABBB64AD063587B200D9531F /* 2DBlending.tif in Resources */,
 				ABBB64AE063587B200D9531F /* 3D.tif in Resources */,
 				ABBB64B2063587B200D9531F /* Axial.tif in Resources */,
+				FF11BAAC845B0CD60DB20750 /* Equine in Resources */,
 				ABBB64B3063587B200D9531F /* BSRSettings.tif in Resources */,
 				ABBB64B4063587B200D9531F /* BestRendering.pdf in Resources */,
 				ABBB64B7063587B200D9531F /* Cor.tif in Resources */,
@@ -10836,6 +10851,26 @@
 				"",
 			);
 		};
+		C2BC16B10D71C47763E8A80D /* SekhVet Manuals */ = {
+			isa = PBXShellScriptBuildPhase;
+			name = "SekhVet Manuals";
+			shellPath = /bin/sh;
+			shellScript = (
+				"# SekhVet Paket EM: user manuals (DE/EN) as PDF into the app bundle, opened from the Help and Vet Tools menus.",
+				"# docs/build-pdf.sh makes them from docs/*.md (pandoc + Chrome); the cache is keyed by the checksum of the sources.",
+				"# A build without current manuals fails: the app never carries a manual that does not match its docs.",
+				"D=\"$SRCROOT/docs\"",
+				"C=\"$DERIVED_FILE_DIR/sekhvet-manuals\"",
+				"want=$(/bin/zsh \"$D/build-pdf.sh\" --hash) || exit 1",
+				"if [ \"$(cat \"$C/quelle.sha256\" 2>/dev/null)\" != \"$want\" ]; then",
+				"  /bin/zsh \"$D/build-pdf.sh\" \"$C\" || exit 1",
+				"fi",
+				"if [ \"$(cat \"$C/quelle.sha256\" 2>/dev/null)\" != \"$want\" ]; then echo \"error: SekhVet manuals: PDFs do not match docs/\"; exit 1; fi",
+				"R=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"",
+				"for f in SekhVet-Manual-EN.pdf SekhVet-Anleitung-DE.pdf; do install -m 0644 \"$C/$f\" \"$R/$f\" || exit 1; done",
+				"echo \"SekhVet manuals: $want\"",
+			);
+		};
 		CE48FEFE181E486C00A0910B /* Git Hash */ = {
 			isa = PBXShellScriptBuildPhase;
 			name = "Git Hash";
@@ -10882,6 +10917,7 @@
 				"",
 				"@defaults = ( 'defaults', 'write', $INFO, 'GitState', \"$GitState\" );",
 				"system( @defaults );",
+				"chmod( 0644, \"$INFO.plist\" ); # SekhVet: defaults write saves with mode 600 - Info.plist must stay readable for every user",
 				"",
 			);
 		};
@@ -11189,6 +11225,8 @@
 				5EC0000000000000000002D5 /* SekhmetRestrictedUnarchiver.m in Sources */,
 				5EC0000000000000000002B2 /* SekhmetUpdate.m in Sources */,
 				5EC0000000000000000002F2 /* SekhmetSettingsImport.m in Sources */,
+				5EC0000000000000000002F5 /* SekhmetToolbarMore.m in Sources */,
+				5EC0000000000000000002F8 /* SekhmetArchivExport.m in Sources */,
 				5EC0000000000000000002C2 /* SekhmetLupe.m in Sources */,
 				5EC0000000000000000002D8 /* SekhmetMessNavigator.m in Sources */,
 				5EC0000000000000000002DB /* SekhmetStudienDB.m in Sources */,

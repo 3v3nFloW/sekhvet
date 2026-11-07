@@ -14,6 +14,7 @@
 #import "MPRController.h"
 #import "CPRController.h" // SekhVet Paket CH
 #import "OrthogonalMPRViewer.h" // SekhVet Paket CH
+#import "SekhmetTesthaken.h" // SekhVet Paket EL
 
 @class DCMPix, MPRDCMView;
 
@@ -42,6 +43,7 @@ extern BOOL SekhmetMPRSyncing;
 - (void) sekhmetPresetDidChange:(NSNotification*) n;
 - (IBAction) sekhmetPresetChanged:(id) sender;
 - (IBAction) sekhmetToggleSync:(id) sender;
+- (void) sekhmetToggleSyncWithOffset:(BOOL) offset;  // SekhVet Paket EL: YES = Option-Klick (mit Versatz koppeln), NO = normaler Klick
 - (void) sekhmetSyncSettingDidChange:(NSNotification*) n;  // SekhVet Paket CS: MPR-Sync was switched somewhere else - update the toolbar item
 - (BOOL) sekhmetHPApplied;
 + (void) sekhmetSetSyncSuppressed:(BOOL) on;
@@ -70,6 +72,12 @@ extern BOOL SekhmetMPRSyncing;
 - (float) sekhmetLayoutFraction:(NSSplitView*) sv;         // size of the first view / usable length of the split, -1 = unknown
 + (void) sekhmetLayoutSyncSwitchedOn;                       // the front MPR window sends its view sizes
 @end
+
+#if SEKHVET_TESTHAKEN
+@interface MPRController (SekhVetELTest)
++ (void) sekhmetDebugOffsetSync;   // SekhVet Paket EL: SEKHVET_MPR_OFFSET_TEST=1 (mit SEKHVET_MPR_TEST=all)
+@end
+#endif
 
 /** SekhVet Paket CH: Hanging Protocol auch im Curved MPR (Popup in der Toolbar, beim Oeffnen angewandt). */
 @interface CPRController (SekhVet)

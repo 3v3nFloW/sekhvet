@@ -62,6 +62,20 @@ Braucht den Bau **mit** Testhaken.
   Sichert die SekhVet-Prefs vorher und stellt sie danach byte-gleich wieder her (Pruefung am Ende).
   Unit-Test der Logik: `bash SekhVet/test/arbeitsplatz-test.sh` (27 Faelle).
 
+## Testskript Paket EK (01.11.2026)
+
+Braucht den Bau **mit** Testhaken in `build-test/` und zwei Bildschirme. Nicht an einem Rechner, an dem gearbeitet
+wird, und nie neben einem laufenden SekhVet: `CFFIXED_USER_HOME` trennt `~/Documents`, aber nicht die Prefs.
+
+- `virtueller-monitor.m` -- zweiter Bildschirm ohne Hardware (privates CoreGraphics-API, nur Diagnose). Ein Mac ohne
+  Monitor braucht zwei Stueck, der erste ersetzt nur den Headless-Bildschirm: `virtueller-monitor 330 4711` und
+  `virtueller-monitor 327 4712`. Er endet **nicht** mit dem Prozess, sondern bleibt bis zur naechsten Anmeldung
+  online; zurueck zu einem `NSScreen` durch Spiegeln (`CGConfigureDisplayMirrorOfDisplay`). Solange zwei da sind,
+  schlaegt `arbeitsplatz-e2e.sh` fehl, es erwartet genau einen.
+- `monitor-auslassen-e2e.sh` -- "Don't use this screen": Popup, Sperre am letzten Bildschirm, Fenster und Viewer
+  verlassen den Monitor, Werkzeugleiste folgt dem Viewer, Merken ueber den Neustart, Bildschirm mit Menueleiste
+  ausgelassen. 26 Faelle, Positivkontrolle zuerst. Prefs werden gesichert und byte-gleich zurueckgestellt.
+
 ## Testskript Paket EH (23.10.2026)
 
 Braucht den Bau **mit** Testhaken in `build-test/` (`~/Projects/horos-vet-bau-test.sh`; `build/` mit dem
@@ -72,3 +86,86 @@ Release bleibt dabei unberuehrt).
   (NSSplitView-Tracking): A waagrecht → B folgt; B senkrecht → A folgt; Doppelklick-Zoom in A → B bleibt;
   Teiler in B waehrend A gezoomt → A bleibt; Zoom zurueck → A uebernimmt den Stand aus B; Schalter aus → B bleibt.
   Erwartet `ERGEBNIS 6/6`, kein `ENTARTET`, kein `ZIEHEN GRIFF NICHT`. Testpatient: eine CT-Studie mit zwei Volumenserien aus der eigenen Datenbank.
+
+## Testskript Paket EJ (30.10.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `import-dialog-e2e.sh` — Import-Dialog fuer Bilder und PDFs (`SEKHVET_IMPORT_UI_TEST`). Spielt durch: keine Markierung,
+  "New patient" nur mit Name, Name fehlt, Drop auf eine Studienzeile, kompakte Ansicht, Wechsel hin und zurueck, Esc,
+  kaputte Datei, JPG+PDF mit Return, "New patient" danach (Felder leer), "More details…". Loescht die Testbilder am Ende. Schreibt nach jedem Schritt eine Protokollzeile
+  und den Fensterinhalt als PNG nach `~/Projects/sekhvet-import-ui/`, denn `screencapture` scheitert per ssh an TCC.
+
+## Testskript Paket EL (03.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `versatz-sync-e2e.sh <PatientID>` — MPR-Sync mit Versatz (Option-Klick auf MPR-Sync). Braucht eine
+  Studie mit zwei Volumenserien desselben Frame of Reference (Studio: Wirbelsaeule nativ + KM). Zwoelf
+  Schritte: absolut, aus, A verdreht/verschoben, Option-Klick (nichts springt), Scrollen/Drehen/Zoomen in
+  beiden Richtungen, Kopplungsprobe, Preset-Wechsel (Merkstand neu), aus, wieder absolut. Gemessen wird die
+  Beziehung der Lagen in mm und Grad. Erwartet `ERGEBNIS 12/12` und `Prefs byte-gleich zur Sicherung`
+  (Prefs werden gesichert und ueber cfprefsd zurueckgespielt).
+## Testskript Paket EM (04.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `handbuch-e2e.sh` — Handbuecher als PDF im Programmpaket: Eintraege im Menue Help (mit `NSApp helpMenu`) und
+  Vet Tools, Aktion ueber die Responder-Kette bei AppController, die schreibgeschuetzte Kopie (Modus 444, Kopf
+  `%PDF-`), die statt der Datei im Paket geoeffnet wird. Vorschau startet nicht. Prefs werden zurueckgespielt.
+- Die PDFs macht `docs/build-pdf.sh` (pandoc + Chrome oder Playwrights chrome-headless-shell), im Bau die Phase
+  "SekhVet Manuals" mit Cache in `DERIVED_FILE_DIR`. Passen die PDFs nicht zur Pruefsumme von docs/, bricht der Bau ab.
+
+## Testskript Paket EN (06.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `hp-schief-e2e.sh <PatientID A> <PatientID B> [Drehungen] [DICOM-Ordner A] [DICOM-Ordner B]` — Hanging Protocol mit
+  schiefem Fadenkreuz. Lauf 1: Studie A, MPR, Fadenkreuz drehen (Vorgabe `35,0,v0;20,0,v2`, doppelt schief), Take from
+  screen, Protokoll weg (Positivkontrolle: gerade) und zurueck -> dieselben Kameras. Lauf 2: Neustart, Studie B geht mit
+  denselben Kamerarichtungen auf und bleibt nach Protokollwahl + Kopplungsprobe stehen. Auswertung
+  `hp-schief-auswertung.py`, erwartet `ERGEBNIS 7/7` und `Prefs byte-gleich`. Fehlt eine Studie, wird der Ordner ueber
+  INCOMING.noindex eingelesen. Studio 06.11.2026: zwei Pferde-CTs (Zehe, Karpus; beide FFS; PatientIDs nur am Studio, siehe Memory-Karte).
+## Testskript Paket EO (06.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `iconset-e2e.sh <PatientID>` — Bilder der Werkzeugleisten Kleintier/Pferd (Vet Tools › Display › Toolbar pictures).
+  Oeffnet die Studie, bei 70 s vergleicht `SEKHVET_ICONSET_TEST` jedes der 15 benannten Bilder pixelweise mit der
+  Kleintier- und der Pferdedatei, schaltet auf Pferd und zurueck und zeichnet je Schritt die Fenster samt dem
+  Werkzeugleisten-Panel (ToolbarPanel, unsichtbar solange die App nicht vorne ist) nach `~/Projects/sekhvet-iconset-test/`.
+  Erwartet `1-start: … small animal 15`, `2-equine: equine 15`, `3-small: small animal 15`, `Prefs byte-gleich`.
+- Quellen der Pferdebilder: `~/Projects/sekhvet-pferde/` am Studio (Volumen, Skripte `bin/make.py`, `run2.py`, `run3d.py`,
+  `endo2.py`, `final1.py`..`final4.py`; Auswahl 06.11.2026). Die TIFs haben 1x + 2x wie die Kleintierbilder
+  (`tiffutil -cathidpicheck`).
+## Testskript Paket EP (06.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `toolbar-more-e2e.sh <PatientID>` — Knopf **More** (verdeckte Knoepfe als Streifen unter der Leiste). MPR-Fenster auf
+  640 pt: More an Index 0, Streifen direkt unter der Leiste mit allen geliehenen Ansichten, Esc schliesst, wieder breit =
+  alle Ansichten zurueck in der Leiste, Klick ins Bild schliesst; dann dasselbe im ToolbarPanel des 2D-Viewers (700 pt).
+  Erwartet Schritte 1-8 ohne `NEIN`/`NOCH OFFEN`, `Prefs byte-gleich`. PNGs in `~/Projects/sekhvet-toolbar-more-test/`.
+## Testskript Paket EQ (06.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `vorlagen-e2e.sh` — Befundvorlagen aus Horos/OsiriX (`SEKHVET_TEMPLATE_IMPORT_TEST`). Legt Quelle und Ziel in
+  `~/Projects/sekhvet-vorlagen-test` an (danach geloescht): ergaenzen (Pages-Paket neu, gleichnamige Pages-Vorlage als
+  "(from Horos)", Word neu, HTML/RTF bleiben), nochmals (nichts doppelt), Overwrite (HTML/RTF ersetzt, alte in der
+  Sicherung, Pages-Standard bleibt), Quelle fehlt, Datenordner der Quelle (5 Faelle inkl. eigener Ort und OsiriX).
+  Erwartet `ERGEBNIS 5/5`, `Prefs byte-gleich`; zeichnet den Dialog nach `~/Projects/sekhvet-import-dialog-eq.png`.
+## Testskripte Paket ER (06.11.2026)
+
+Brauchen den Bau **mit** Testhaken.
+
+- `archiv-e2e.sh <DICOM-Serie fuer Testdaten> <horos_export.py> [<fremder Datenordner>]` — Archiv-Export. Erzeugt mit
+  `archiv-testdaten.py` (pydicom, `PY=`) drei Studien "Archiv^Test A/B/C" (2001-02-03; B mit Umlaut-Serie; bei C fehlt
+  nach dem Import eine Datei), Vergleich mit `horos_export.py --probe`, dann `SEKHVET_ARCHIVE_TEST`: Export, Nachlesen,
+  zweiter Lauf (alles uebersprungen), Loeschen (nur A und B; C = Positivkontrolle), fremde Datenbank nur lesen, C wieder
+  weg. Auswertung `archiv-auswertung.py`, erwartet `ERGEBNIS 16/16`, `Prefs byte-gleich`; zeichnet das Fenster nach
+  `~/Projects/sekhvet-archiv-fenster.png`. Hinweis Testdaten: Horos nimmt das Datum aus der Aufnahme (AcquisitionDate) und
+  den Seriennamen aus ProtocolName.
+- `zip64-e2e.sh` — der eigene ZIP-Schreiber: 3 x 2,1 GB + 4,4 GB (Kopf-Positionen > 4 GB, Datei > 4 GB), UTF-8-Namen,
+  fehlende Quelle, Deflate; geprueft mit unzip -t und Python zipfile. Schreibt ~11 GB nach $TMPDIR (danach geloescht).
+  Erwartet `ERGEBNIS 4/4`.

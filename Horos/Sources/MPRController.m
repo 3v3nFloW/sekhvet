@@ -42,6 +42,7 @@
 #import "SekhmetOrientation.h" // SekhVet
 #import "SekhmetUeberlagerung.h" // SekhVet Paket DA: Overlay-Knopf im MPR
 #import "SekhmetMPRKategorie.h" // SekhVet Stufe 6c: die sekhmet*-Methoden dieser Klasse
+#import "SekhmetToolbarMore.h" // SekhVet Paket EP
 #import "Point3D.h"
 #import "Camera.h"
 #import "AppController.h"
@@ -3008,6 +3009,7 @@ static float deg2rad = M_PI/180.0;
             if( haveOverlay == NO) [toolbar insertItemWithItemIdentifier: @"SekhmetMPROverlay" atIndex: (swapIdx >= 0) ? swapIdx + 1 : [[toolbar items] count]];
             [ud setBool: YES forKey: @"SekhmetMPROverlayToolbarInsertedMPR"];
         }
+        [SekhmetToolbarMore ensureItemInToolbar: toolbar defaultsKey: @"SekhmetToolbarMoreInsertedMPR"]; // SekhVet Paket EP: "More" einmalig ganz links
     }
 	[[self window] setShowsToolbarButton: NO];
 	[[[self window] toolbar] setVisible: YES];
@@ -3134,6 +3136,10 @@ static float deg2rad = M_PI/180.0;
     {
         [SekhmetUeberlagerung konfiguriereToolbarItem: toolbarItem viewer: viewer2D];
     }
+    else if ([itemIdent isEqualToString: SekhmetToolbarMoreItemIdentifier]) // SekhVet Paket EP: verdeckte Knoepfe als Streifen
+    {
+        [SekhmetToolbarMore configureToolbarItem: toolbarItem];
+    }
     else if ([itemIdent isEqualToString: @"SekhmetMPRSwap"]) // SekhVet Paket BW-2: Double MPR tauschen
     {
         [toolbarItem setLabel: NSLocalizedString( @"Swap", nil)];
@@ -3148,7 +3154,7 @@ static float deg2rad = M_PI/180.0;
         BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetMPRSyncKey];
         [toolbarItem setLabel: NSLocalizedString( @"MPR-Sync", nil)];
         [toolbarItem setPaletteLabel: NSLocalizedString( @"MPR sync (SekhVet)", nil)];
-        [toolbarItem setToolTip: NSLocalizedString( @"MPR windows of the same study follow point, planes and thickness (window level: WL/WW switch)", nil)];
+        [toolbarItem setToolTip: NSLocalizedString( @"MPR windows of the same study follow point, planes and thickness (window level: WL/WW switch). Option-click: couple with the current offset - align both on the same structure first", nil)]; // SekhVet Paket EL
         [toolbarItem setImage: [NSImage imageNamed: on ? @"SyncLock.pdf" : @"Sync.pdf"]];
         [toolbarItem setTarget: self];
         [toolbarItem setAction: @selector(sekhmetToggleSync:)];
@@ -3312,7 +3318,7 @@ static float deg2rad = M_PI/180.0;
 
 - (NSArray *) toolbarDefaultItemIdentifiers: (NSToolbar *) toolbar
 {
-		return [NSArray arrayWithObjects: @"tbTools", @"tbWLWW", @"tbThickSlab", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", NSToolbarFlexibleSpaceItemIdentifier, @"ViewsPosition", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisShowHide", @"MousePositionShowHide", nil]; // SekhVet Paket CS: Horos' "syncZoomLevel" left the DEFAULT set - "SekhmetZoomSync" switches the same default; it stays available in Customize Toolbar
+		return [NSArray arrayWithObjects: SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbThickSlab", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", NSToolbarFlexibleSpaceItemIdentifier, @"ViewsPosition", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisShowHide", @"MousePositionShowHide", nil]; // SekhVet Paket CS: Horos' "syncZoomLevel" left the DEFAULT set - "SekhmetZoomSync" switches the same default; it stays available in Customize Toolbar
 }
 
 - (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *) toolbar
@@ -3321,7 +3327,7 @@ static float deg2rad = M_PI/180.0;
 											NSToolbarFlexibleSpaceItemIdentifier,
 											NSToolbarSpaceItemIdentifier,
 											NSToolbarSeparatorItemIdentifier,
-											@"tbTools", @"tbWLWW", @"tbLOD", @"tbThickSlab", @"tbBlending", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", @"tbMovie", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisColors", @"AxisShowHide", @"MousePositionShowHide", @"syncZoomLevel", @"ViewsPosition", nil];
+											SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbLOD", @"tbThickSlab", @"tbBlending", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", @"tbMovie", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisColors", @"AxisShowHide", @"MousePositionShowHide", @"syncZoomLevel", @"ViewsPosition", nil];
     for (id key in [PluginManager plugins])
     {
         if ([[[PluginManager plugins] objectForKey:key] respondsToSelector:@selector(toolbarAllowedIdentifiersForViewer:)])

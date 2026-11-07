@@ -100,7 +100,9 @@ NSString* SekhmetVetLetter( NSString* letter);
 // Dictionaries {axis 0|1|2 (x sagittal, y dorsal, z transversal), top, left (DICOM-Buchstaben)}.
 + (NSArray*) mprLayoutForPreset:(NSInteger) preset;           // nil = Grundbelegung
 + (void) setMPRLayout:(NSArray*) layout forPreset:(NSInteger) preset;   // nil = zuruecksetzen
-+ (NSArray*) layoutFromMPR:(MPRController*) c error:(NSString**) error; // aktuelle Anordnung, nil + Fehlertext bei schraegen Ebenen
++ (NSArray*) layoutFromMPR:(MPRController*) c error:(NSString**) error; // aktuelle Anordnung (Paket EN: schraege Ebenen samt Kameras), nil + Fehlertext
++ (NSArray*) obliqueViewsOfLayout:(NSArray*) layout;          // SekhVet Paket EN: gespeicherte schraege Kameras, nil = gerade Anordnung
++ (float) tiltOfLayout:(NSArray*) layout;                     // SekhVet Paket EN: groesste Neigung in Grad, 0 = gerade
 + (MPRController*) frontMPR;                                  // vorderstes offenes MPR-Fenster
 + (NSInteger) presetForMPR:(MPRController*) c;
 + (NSString*) describeMPRLayout:(NSArray*) layout;            // lesbar fuer Dialog und Panel

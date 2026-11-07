@@ -18,7 +18,7 @@ PRIV=$(git rev-parse HEAD)
 BASE=$(git merge-base HEAD origin/horos)
 BUILD=$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' Horos/Horos.xcconfig)
 VER=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Horos/Info.plist 2>/dev/null || echo 1.0)
-TEXT=${1:-"SekhVet $VER (build $BUILD)"}
+TEXT=${1:-"SekhVet $VER"}
 AUSSCHLUSS=(Sachmet-Assets/Icon-Kandidaten)
 
 WT=$(mktemp -d /tmp/sekhvet-public.XXXX)
@@ -43,6 +43,6 @@ fi
 if git diff --cached --quiet; then echo "public ist schon auf diesem Stand"; exit 0; fi
 GIT_AUTHOR_NAME="Kappa1-VRS GmbH" GIT_AUTHOR_EMAIL="sekhvet@kappa1.vet" \
 GIT_COMMITTER_NAME="Kappa1-VRS GmbH" GIT_COMMITTER_EMAIL="sekhvet@kappa1.vet" \
-  git commit -q -m "$TEXT" -m "Veterinary fork of Horos (LGPL-3.0). Source of SekhVet $VER build $BUILD."
+  git commit -q -m "$TEXT" -m "Veterinary fork of Horos (LGPL-3.0). Source of SekhVet $VER."
 echo "public: $(git log --oneline -1)  (Basis Horos ${BASE[1,9]}, privat ${PRIV[1,9]})"
 git diff --stat $BASE HEAD | tail -1

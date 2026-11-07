@@ -5,6 +5,8 @@
 #import "SekhmetTesthaken.h"
 #import "AppController.h"
 #import "QueryController.h"
+#import "BrowserController.h"   // SekhVet Paket EQ: Datenordner der offenen Datenbank
+#import "DicomDatabase.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -21,6 +23,7 @@ static NSString* const kGroupHotkeys = @"hotkeys";
 static NSString* const kGroupPresets = @"presets";
 static NSString* const kGroupDisplay = @"display";
 static NSString* const kGroupQuery = @"query";
+static NSString* const kGroupTemplates = @"templates";   // SekhVet Paket EQ: Befundvorlagen (Pages, Word, HTML)
 
 // Quellen: Domain -> Anzeigename. org.horosproject.horos ist die Domain, die Horos 3/4 tatsaechlich schreibt.
 static NSArray* sekhmetSourceDomains( void)
@@ -294,11 +297,178 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
     }
     if( [groups containsObject: kGroupQuery])
         [result setObject: [NSNumber numberWithInt: [self takeScalars: sekhmetQueryKeys() from: prefs own: own overwrite: overwrite]] forKey: kGroupQuery];
+    if( [groups containsObject: kGroupTemplates])   // SekhVet Paket EQ
+    {
+        NSString *src = [self sourceDataDirFor: prefs domain: domain];
+        NSString *dst = [[[BrowserController currentBrowser] database] baseDirPath] ?: [DicomDatabase defaultBaseDirPath];
+        NSString *bdir = [[backup stringByDeletingPathExtension] stringByAppendingString: @"-templates"];
+        NSDictionary *tr = [self copyTemplatesFrom: src to: dst overwrite: overwrite backupDir: bdir];
+        [result setObject: [tr objectForKey: @"count"] forKey: kGroupTemplates];
+        NSMutableString *note = [NSMutableString stringWithFormat: NSLocalizedString( @"Report templates from “%@” to “%@”.", nil), src, dst];
+        if( [[tr objectForKey: @"renamed"] count]) [note appendFormat: @" %@ %@", NSLocalizedString( @"Already present with other content, taken over beside them:", nil), [[tr objectForKey: @"renamed"] componentsJoinedByString: @", "]];
+        if( [[tr objectForKey: @"kept"] count]) [note appendFormat: @" %@ %@", NSLocalizedString( @"Kept SekhVet's own (fixed names; “Overwrite” replaces them):", nil), [[tr objectForKey: @"kept"] componentsJoinedByString: @", "]];
+        if( [[tr objectForKey: @"replaced"] count]) [note appendFormat: @" %@ %@", NSLocalizedString( @"Replaced, the previous ones are in:", nil), bdir];
+        if( [tr objectForKey: @"missing"]) [note appendFormat: @" %@", NSLocalizedString( @"The source has no template folders there.", nil)];
+        [result setObject: note forKey: @"templateNote"];
+    }
     [d synchronize];
     [result setObject: [NSNumber numberWithBool: listenerRestart] forKey: @"listenerRestart"];   // Build 197: heisst "Neustart noetig" -- der Listener wird nicht mehr im Betrieb umgehaengt (wirkungslos, alter Port blieb offen)
     NSLog( @"SekhVet settings import: %@", result);
     return result;
 }
+
+#pragma mark Vorlagen (SekhVet Paket EQ)
+
+// Datenordner der Quelle wie DicomDatabase baseDirPathForMode:path: - DATABASELOCATION 1 = eigener Ort (DATABASELOCATIONURL),
+// sonst ~/Documents; ein Pfad im Datenordner wird auf ihn gekuerzt, sonst wird der Ordnername angehaengt.
++ (NSString*) sourceDataDirFor:(NSDictionary*) prefs domain:(NSString*) domain
+{
+    NSString *name = [domain rangeOfString: @"osirix" options: NSCaseInsensitiveSearch].location != NSNotFound ? @"OsiriX Data" : @"Horos Data";
+    NSString *base = nil;
+    if( [[prefs objectForKey: @"DATABASELOCATION"] intValue] == 1)
+    {
+        id u = [prefs objectForKey: @"DATABASELOCATIONURL"];
+        if( [u isKindOfClass: [NSString class]]) base = u;
+    }
+    if( base.length == 0) base = [NSSearchPathForDirectoriesInDomains( NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    base = [base stringByExpandingTildeInPath];
+    NSArray *parts = [base pathComponents];
+    for( NSInteger i = (NSInteger) parts.count - 1; i >= 0; i--)
+        if( [[parts objectAtIndex: i] isEqualToString: name]) return [NSString pathWithComponents: [parts subarrayWithRange: NSMakeRange( 0, i + 1)]];
+    return [base stringByAppendingPathComponent: name];
+}
+
+// Pages- und Word-Vorlagen werden im Popup nach Namen gewaehlt: was fehlt, kommt dazu; gleicher Name mit anderem Inhalt
+// kommt als "<Name> (from Horos)" daneben - nichts geht verloren. HTML-Vorlagen und ReportTemplate.rtf/.odt haben feste
+// Namen: nur mit "Overwrite", die bisherigen gehen vorher nach backupDir. Gleicher Inhalt = nichts zu tun.
++ (NSDictionary*) copyTemplatesFrom:(NSString*) src to:(NSString*) dst overwrite:(BOOL) overwrite backupDir:(NSString*) backupDir
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    int count = 0;
+    NSMutableArray *renamed = [NSMutableArray array], *kept = [NSMutableArray array], *replaced = [NSMutableArray array];
+    NSMutableDictionary *out = [NSMutableDictionary dictionary];
+    BOOL anySource = NO;
+    NSString *tag = [[src lastPathComponent] hasPrefix: @"OsiriX"] ? @"OsiriX" : @"Horos";
+    // (Unterordner, waehlbar nach Namen?) ; "" = Dateien direkt im Datenordner
+    NSArray *places = @[ @[ @"PAGES TEMPLATES", @YES ], @[ @"WORD TEMPLATES", @YES ], @[ @"HTML_TEMPLATES", @NO ], @[ @"", @NO ] ];
+    for( NSArray *pl in places)
+    {
+        NSString *sub = [pl objectAtIndex: 0];
+        BOOL byName = [[pl objectAtIndex: 1] boolValue];
+        NSString *sdir = sub.length ? [src stringByAppendingPathComponent: sub] : src;
+        NSString *ddir = sub.length ? [dst stringByAppendingPathComponent: sub] : dst;
+        NSArray *names = nil;
+        if( sub.length) names = [fm contentsOfDirectoryAtPath: sdir error: NULL];
+        else names = @[ @"ReportTemplate.rtf", @"ReportTemplate.odt" ];
+        for( NSString *n in names)
+        {
+            if( [n hasPrefix: @"."]) continue;
+            NSString *s = [sdir stringByAppendingPathComponent: n];
+            if( ![fm fileExistsAtPath: s]) continue;
+            anySource = YES;
+            NSString *d = [ddir stringByAppendingPathComponent: n];
+            [fm createDirectoryAtPath: ddir withIntermediateDirectories: YES attributes: nil error: NULL];
+            NSString *shown = sub.length ? [NSString stringWithFormat: @"%@/%@", sub, n] : n;
+            if( ![fm fileExistsAtPath: d])
+            {
+                if( [fm copyItemAtPath: s toPath: d error: NULL]) count++;
+                continue;
+            }
+            if( [fm contentsEqualAtPath: s andPath: d]) continue;
+            if( byName)
+            {
+                NSString *alt = [ddir stringByAppendingPathComponent: [NSString stringWithFormat: @"%@ (from %@)%@%@", [n stringByDeletingPathExtension], tag,
+                                                                       [n pathExtension].length ? @"." : @"", [n pathExtension]]];
+                if( [fm fileExistsAtPath: alt] && [fm contentsEqualAtPath: s andPath: alt]) continue;
+                if( [fm fileExistsAtPath: alt])
+                {
+                    if( !overwrite) { [kept addObject: [alt lastPathComponent]]; continue; }
+                    NSString *b = [[backupDir stringByAppendingPathComponent: sub] stringByAppendingPathComponent: [alt lastPathComponent]];
+                    [fm createDirectoryAtPath: [b stringByDeletingLastPathComponent] withIntermediateDirectories: YES attributes: nil error: NULL];
+                    if( ![fm moveItemAtPath: alt toPath: b error: NULL]) continue;
+                    [replaced addObject: [alt lastPathComponent]];
+                }
+                if( [fm copyItemAtPath: s toPath: alt error: NULL]) { count++; [renamed addObject: [alt lastPathComponent]]; }
+                continue;
+            }
+            if( !overwrite) { [kept addObject: shown]; continue; }
+            NSString *b = sub.length ? [[backupDir stringByAppendingPathComponent: sub] stringByAppendingPathComponent: n] : [backupDir stringByAppendingPathComponent: n];
+            [fm createDirectoryAtPath: [b stringByDeletingLastPathComponent] withIntermediateDirectories: YES attributes: nil error: NULL];
+            if( ![fm moveItemAtPath: d toPath: b error: NULL]) continue;
+            if( [fm copyItemAtPath: s toPath: d error: NULL]) { count++; [replaced addObject: shown]; }
+            else [fm moveItemAtPath: b toPath: d error: NULL];   // Kopie gescheitert: das Bisherige zurueck
+        }
+    }
+    [out setObject: [NSNumber numberWithInt: count] forKey: @"count"];
+    [out setObject: renamed forKey: @"renamed"];
+    [out setObject: kept forKey: @"kept"];
+    [out setObject: replaced forKey: @"replaced"];
+    if( !anySource) [out setObject: @YES forKey: @"missing"];
+    NSLog( @"SekhVet template import %@ -> %@: %@", src, dst, out);
+    return out;
+}
+
+#if SEKHVET_TESTHAKEN
+// SEKHVET_TEMPLATE_IMPORT_TEST=1: Quelle/Ziel in ~/Projects/sekhvet-vorlagen-test anlegen, kopieren (ohne, dann mit Overwrite,
+// dann noch einmal), Ergebnis je Schritt pruefen; dazu die Aufloesung des Datenordners der Quelle.
++ (void) debugTemplatesFromEnvironment
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *root = [@"~/Projects/sekhvet-vorlagen-test" stringByExpandingTildeInPath];
+    [fm removeItemAtPath: root error: NULL];
+    NSString *src = [root stringByAppendingPathComponent: @"Horos Data"], *dst = [root stringByAppendingPathComponent: @"SekhVet Data"];
+    void (^put)(NSString*, NSString*) = ^( NSString *path, NSString *text) {
+        [fm createDirectoryAtPath: [path stringByDeletingLastPathComponent] withIntermediateDirectories: YES attributes: nil error: NULL];
+        [text writeToFile: path atomically: YES encoding: NSUTF8StringEncoding error: NULL]; };
+    put( [src stringByAppendingPathComponent: @"PAGES TEMPLATES/Pferd Befund.pages/Index.xml"], @"pferd");   // Pages-Paket = Ordner
+    put( [src stringByAppendingPathComponent: @"PAGES TEMPLATES/Horos Basic Report.pages/Index.xml"], @"eigene Fassung");
+    put( [src stringByAppendingPathComponent: @"WORD TEMPLATES/Kleintier.docx"], @"word");
+    put( [src stringByAppendingPathComponent: @"HTML_TEMPLATES/QTExportPatientsTemplate.html"], @"html neu");
+    put( [src stringByAppendingPathComponent: @"ReportTemplate.rtf"], @"rtf neu");
+    put( [dst stringByAppendingPathComponent: @"PAGES TEMPLATES/Horos Basic Report.pages/Index.xml"], @"standard");
+    put( [dst stringByAppendingPathComponent: @"HTML_TEMPLATES/QTExportPatientsTemplate.html"], @"html alt");
+    put( [dst stringByAppendingPathComponent: @"ReportTemplate.rtf"], @"rtf alt");
+    NSString *b = [root stringByAppendingPathComponent: @"backup"];
+    NSDictionary *r1 = [self copyTemplatesFrom: src to: dst overwrite: NO backupDir: b];
+    BOOL ok1 = [[r1 objectForKey: @"count"] intValue] == 3 && [fm fileExistsAtPath: [dst stringByAppendingPathComponent: @"PAGES TEMPLATES/Pferd Befund.pages/Index.xml"]]
+        && [fm fileExistsAtPath: [dst stringByAppendingPathComponent: @"PAGES TEMPLATES/Horos Basic Report (from Horos).pages/Index.xml"]]
+        && [[NSString stringWithContentsOfFile: [dst stringByAppendingPathComponent: @"PAGES TEMPLATES/Horos Basic Report.pages/Index.xml"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"standard"]
+        && [fm fileExistsAtPath: [dst stringByAppendingPathComponent: @"WORD TEMPLATES/Kleintier.docx"]]
+        && [[NSString stringWithContentsOfFile: [dst stringByAppendingPathComponent: @"ReportTemplate.rtf"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"rtf alt"]
+        && [[r1 objectForKey: @"kept"] count] == 2;
+    NSLog( @"SekhVet Vorlagen-Test 1 ergaenzen: %@ -> %@", r1, ok1 ? @"OK" : @"FEHLER");
+    NSDictionary *r2 = [self copyTemplatesFrom: src to: dst overwrite: NO backupDir: b];
+    BOOL ok2 = [[r2 objectForKey: @"count"] intValue] == 0 && [[r2 objectForKey: @"renamed"] count] == 0;
+    NSLog( @"SekhVet Vorlagen-Test 2 nochmals: %@ -> %@", r2, ok2 ? @"OK" : @"FEHLER");
+    NSDictionary *r3 = [self copyTemplatesFrom: src to: dst overwrite: YES backupDir: b];
+    BOOL ok3 = [[r3 objectForKey: @"count"] intValue] == 2
+        && [[NSString stringWithContentsOfFile: [dst stringByAppendingPathComponent: @"ReportTemplate.rtf"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"rtf neu"]
+        && [[NSString stringWithContentsOfFile: [b stringByAppendingPathComponent: @"ReportTemplate.rtf"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"rtf alt"]
+        && [[NSString stringWithContentsOfFile: [b stringByAppendingPathComponent: @"HTML_TEMPLATES/QTExportPatientsTemplate.html"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"html alt"]
+        && [[NSString stringWithContentsOfFile: [dst stringByAppendingPathComponent: @"PAGES TEMPLATES/Horos Basic Report.pages/Index.xml"] encoding: NSUTF8StringEncoding error: NULL] isEqualToString: @"standard"];
+    NSLog( @"SekhVet Vorlagen-Test 3 Overwrite: %@ -> %@", r3, ok3 ? @"OK" : @"FEHLER");
+    NSDictionary *r4 = [self copyTemplatesFrom: [root stringByAppendingPathComponent: @"gibts nicht"] to: dst overwrite: NO backupDir: b];
+    BOOL ok4 = [[r4 objectForKey: @"missing"] boolValue] && [[r4 objectForKey: @"count"] intValue] == 0;
+    NSLog( @"SekhVet Vorlagen-Test 4 Quelle fehlt: -> %@", ok4 ? @"OK" : @"FEHLER");
+    NSString *docs = [NSSearchPathForDirectoriesInDomains( NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSArray *faelle = @[
+        @[ @{}, @"org.horosproject.horos", [docs stringByAppendingPathComponent: @"Horos Data"] ],
+        @[ @{ @"DATABASELOCATION": @1, @"DATABASELOCATIONURL": @"/Volumes/PACS" }, @"org.horosproject.horos", @"/Volumes/PACS/Horos Data" ],
+        @[ @{ @"DATABASELOCATION": @1, @"DATABASELOCATIONURL": @"/Volumes/PACS/Horos Data/DATABASE.noindex" }, @"org.horosproject.horos", @"/Volumes/PACS/Horos Data" ],
+        @[ @{ @"DATABASELOCATION": @0, @"DATABASELOCATIONURL": @"/Volumes/PACS" }, @"org.horosproject.horos", [docs stringByAppendingPathComponent: @"Horos Data"] ],
+        @[ @{}, @"com.rossetantoine.osirix", [docs stringByAppendingPathComponent: @"OsiriX Data"] ] ];
+    int ok5 = 0;
+    for( NSArray *f in faelle) if( [[self sourceDataDirFor: [f objectAtIndex: 0] domain: [f objectAtIndex: 1]] isEqualToString: [f objectAtIndex: 2]]) ok5++;
+    NSLog( @"SekhVet Vorlagen-Test 5 Datenordner der Quelle: %d/%d -> %@", ok5, (int) faelle.count, ok5 == (int) faelle.count ? @"OK" : @"FEHLER");
+    NSLog( @"SekhVet Vorlagen-Test ERGEBNIS %d/5", ok1 + ok2 + ok3 + ok4 + (ok5 == (int) faelle.count));
+    [fm removeItemAtPath: root error: NULL];
+    // Dialog einmal zeichnen (neue Gruppenzeile, Paket EQ) - PNG nach ~/Projects/sekhvet-import-dialog-eq.png
+    NSView *cv = [[[self shared] window] contentView];
+    NSBitmapImageRep *rep = [cv bitmapImageRepForCachingDisplayInRect: [cv bounds]];
+    [cv cacheDisplayInRect: [cv bounds] toBitmapImageRep: rep];
+    [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: [@"~/Projects/sekhvet-import-dialog-eq.png" stringByExpandingTildeInPath] atomically: YES];
+}
+#endif
 
 #pragma mark Echo
 
@@ -383,7 +553,7 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
 
 - (id) init
 {
-    NSWindow *w = [[[NSWindow alloc] initWithContentRect: NSMakeRect( 0, 0, 820, 640)
+    NSWindow *w = [[[NSWindow alloc] initWithContentRect: NSMakeRect( 0, 0, 820, 664)
                                                styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
                                                  backing: NSBackingStoreBuffered defer: YES] autorelease];
     [w setTitle: NSLocalizedString( @"Import Settings from Horos / OsiriX", nil)];
@@ -393,9 +563,9 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
     nodes = [[NSMutableArray alloc] init];
     groupButtons = [[NSMutableDictionary alloc] init];
     NSView *v = [w contentView];
-    float y = 600;
+    float y = 624;
 
-    NSTextField *info = [NSTextField wrappingLabelWithString: NSLocalizedString( @"Takes DICOM nodes, listener, hotkeys, presets, display and query settings from a Horos or OsiriX installation on this Mac. Rule: settings you already changed in SekhVet stay as they are; only what is missing is added. Horos / OsiriX and their image databases are only read, never changed.", nil)];
+    NSTextField *info = [NSTextField wrappingLabelWithString: NSLocalizedString( @"Takes DICOM nodes, listener, hotkeys, presets, display and query settings and the report templates from a Horos or OsiriX installation on this Mac. Rule: settings you already changed in SekhVet stay as they are; only what is missing is added. Horos / OsiriX and their image databases are only read, never changed.", nil)];
     [info setFrame: NSMakeRect( 20, y - 52, 780, 52)];
     [v addSubview: info];
     y -= 86;
@@ -409,15 +579,17 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
     [v addSubview: [self label: NSLocalizedString( @"Take over:", nil) frame: NSMakeRect( 20, y, 100, 20)]];
     NSArray *groups = @[ @[ kGroupNodes, NSLocalizedString( @"DICOM nodes (list below)", nil) ], @[ kGroupListener, NSLocalizedString( @"Listener (AE title, port — see below)", nil) ],
                          @[ kGroupHotkeys, NSLocalizedString( @"Hotkeys", nil) ], @[ kGroupPresets, NSLocalizedString( @"Window / CLUT / opacity presets", nil) ],
-                         @[ kGroupDisplay, NSLocalizedString( @"Display: ROI colours, annotations, hanging protocols, default tool", nil) ], @[ kGroupQuery, NSLocalizedString( @"Query / retrieve settings", nil) ] ];
+                         @[ kGroupDisplay, NSLocalizedString( @"Display: ROI colours, annotations, hanging protocols, default tool", nil) ], @[ kGroupQuery, NSLocalizedString( @"Query / retrieve settings", nil) ],
+                         @[ kGroupTemplates, NSLocalizedString( @"Report templates (Pages, Word, HTML) into the SekhVet database folder", nil) ] ];   // SekhVet Paket EQ
     for( NSUInteger i = 0; i < groups.count; i++)
     {
-        NSButton *b = [self checkbox: [[groups objectAtIndex: i] objectAtIndex: 1] frame: NSMakeRect( 120 + (i % 2) * 340, y - (i / 2) * 24, 340, 20)];
+        BOOL wide = (i == groups.count - 1 && i % 2 == 0);   // Paket EQ: die letzte Gruppe allein in ihrer Zeile bekommt die ganze Breite
+        NSButton *b = [self checkbox: [[groups objectAtIndex: i] objectAtIndex: 1] frame: NSMakeRect( 120 + (i % 2) * 340, y - (i / 2) * 24, wide ? 680 : 340, 20)];
         [b setTarget: self]; [b setAction: @selector(groupChanged:)];
         [groupButtons setObject: b forKey: [[groups objectAtIndex: i] objectAtIndex: 0]];
         [v addSubview: b];
     }
-    y -= 3 * 24 + 8;
+    y -= 4 * 24 + 8;   // Paket EQ: vier Zeilen
 
     [v addSubview: [self label: NSLocalizedString( @"DICOM nodes found in the source (unchecked ones are not taken over):", nil) frame: NSMakeRect( 20, y, 780, 20)]];
     y -= 150;
@@ -594,12 +766,14 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
     }
     NSMutableString *t = [NSMutableString string];
     NSArray *labels = @[ @[ kGroupNodes, NSLocalizedString( @"DICOM nodes", nil) ], @[ kGroupListener, NSLocalizedString( @"listener values", nil) ], @[ kGroupHotkeys, NSLocalizedString( @"hotkeys", nil) ],
-                         @[ kGroupPresets, NSLocalizedString( @"presets", nil) ], @[ kGroupDisplay, NSLocalizedString( @"display settings", nil) ], @[ kGroupQuery, NSLocalizedString( @"query settings", nil) ] ];
+                         @[ kGroupPresets, NSLocalizedString( @"presets", nil) ], @[ kGroupDisplay, NSLocalizedString( @"display settings", nil) ], @[ kGroupQuery, NSLocalizedString( @"query settings", nil) ],
+                         @[ kGroupTemplates, NSLocalizedString( @"report templates", nil) ] ];
     for( NSArray *l in labels)
         if( [r objectForKey: [l objectAtIndex: 0]]) [t appendFormat: @"%@ %@ · ", [r objectForKey: [l objectAtIndex: 0]], [l objectAtIndex: 1]];
     if( t.length) [t deleteCharactersInRange: NSMakeRange( t.length - 3, 3)];
     if( t.length == 0) [t setString: NSLocalizedString( @"nothing — everything was already set in SekhVet", nil)];
     [t appendFormat: @"\n\n%@\n%@", NSLocalizedString( @"Backup of the settings before the import:", nil), [r objectForKey: @"backup"]];
+    if( [r objectForKey: @"templateNote"]) [t appendFormat: @"\n\n%@", [r objectForKey: @"templateNote"]];   // SekhVet Paket EQ
     if( mode == SekhmetListenerNew) [t appendFormat: @"\n\n%@", [NSString stringWithFormat: NSLocalizedString( @"The listener now uses AE title “%@”, port %@. Register this as a new destination at your PACS before you retrieve.", nil), aet, port]];
     if( mode == SekhmetListenerSame) [t appendFormat: @"\n\n%@", [NSString stringWithFormat: NSLocalizedString( @"The listener uses AE title “%@” and port %@, the same as the source: do not run Horos / OsiriX and SekhVet at the same time.", nil), [[NSUserDefaults standardUserDefaults] stringForKey: @"AETITLE"], [[NSUserDefaults standardUserDefaults] stringForKey: @"AEPORT"]]];
     BOOL restart = [[r objectForKey: @"listenerRestart"] boolValue];
