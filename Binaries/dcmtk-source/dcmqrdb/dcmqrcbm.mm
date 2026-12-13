@@ -373,6 +373,14 @@ getTransferSyntax(T_ASC_Association * assoc,
         case EXS_JPEG2000LosslessOnly:
         case EXS_JPEG2000:
         case EXS_MPEG2MainProfileAtMainLevel:
+        case EXS_MPEG2MainProfileAtHighLevel:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_1:     /* SekhVet */
+        case EXS_MPEG4BDcompatibleHighProfileLevel4_1:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_2_For2DVideo:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_2_For3DVideo:     /* SekhVet */
+        case EXS_MPEG4StereoHighProfileLevel4_2:     /* SekhVet */
+        case EXS_HEVCMainProfileLevel5_1:     /* SekhVet */
+        case EXS_HEVCMain10ProfileLevel5_1:     /* SekhVet */
         case EXS_JPEG2000MulticomponentLosslessOnly:
         case EXS_JPEG2000Multicomponent:        	
 #ifdef WITH_ZLIB
@@ -966,7 +974,16 @@ OFBool DcmQueryRetrieveMoveContext::mapMoveDestination(
     // use AETitle to get port and hostname
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     NSString *moveDestination = [NSString stringWithCString:dstAE encoding:NSISOLatin1StringEncoding];
-	NSArray *serversArray = [DCMNetServiceDelegate DICOMServersListSendOnly:NO QROnly:NO];
+	// SekhVet Paket GD (07.12.2026, security review): only nodes entered in Preferences > Locations (and switched on)
+	// can be a C-MOVE destination. Nodes found over Bonjour are left out: any machine on the network could announce
+	// one under a chosen AE title and have studies sent to itself.
+	NSMutableArray *serversArray = [NSMutableArray array];
+	for( NSDictionary *d in [[NSUserDefaults standardUserDefaults] arrayForKey: @"SERVERS"])
+	{
+		if( [d isKindOfClass: [NSDictionary class]] == NO) continue;
+		if( [d objectForKey: @"Activated"] && [[d objectForKey: @"Activated"] boolValue] == NO) continue;
+		[serversArray addObject: d];
+	}
 	
     //	NSLog( @"***** C-MOVE SCP: Map Move Destination: %@", moveDestination);
 	

@@ -245,6 +245,10 @@ static id sekhmetMonitor = nil;
             return e;
         }
         if( [e window] == sekhmetStrip) return e;
+        // SekhVet Paket FU: a window hanging on the strip (the overlay picker under ▾) counts as the strip — otherwise the
+        // click into it closes the strip, the picker vanishes with it and the click never reaches its checkbox
+        if( sekhvetTesthaken( "SEKHVET_FU_KNOCKOUT") == NULL)
+            for( NSWindow *p = [[e window] parentWindow]; p; p = [p parentWindow]) if( p == sekhmetStrip) return e;
         // a click into the toolbar itself (e.g. on "More" again, or on a visible button) leaves the strip alone
         if( [e window] == sekhmetStripOwner && [e locationInWindow].y >= NSMaxY( [sekhmetStripOwner contentLayoutRect])) return e;
         [SekhmetToolbarMore close];   // click into the image or anywhere else: close, and the click still does its job

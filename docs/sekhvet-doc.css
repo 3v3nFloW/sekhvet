@@ -1,8 +1,8 @@
 @page { size: A4; margin: 18mm 17mm 20mm 17mm; }
-body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1a1a1a; max-width: none; margin: 0; }
-h1 { font-size: 22pt; margin: 0 0 4pt 0; border-bottom: 2px solid #2f5d8a; padding-bottom: 6pt; }
+body { font-family: "Inter", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1F2328; max-width: none; margin: 0; }
+h1 { font-size: 22pt; font-weight: 600; margin: 0 0 4pt 0; border-bottom: 2px solid #316B79; padding-bottom: 6pt; }
 h1 + p { color: #555; margin-top: 2pt; }
-h2 { font-size: 15pt; color: #2f5d8a; margin-top: 20pt; page-break-after: avoid; }
+h2 { font-size: 15pt; color: #316B79; margin-top: 20pt; page-break-after: avoid; }
 h3 { font-size: 12pt; margin-top: 14pt; page-break-after: avoid; }
 blockquote { border-left: 4px solid #c9a227; background: #fbf6e6; margin: 10pt 0; padding: 6pt 10pt; }
 blockquote p { margin: 0; }
@@ -11,8 +11,10 @@ pre { background: #f1f1f1; padding: 6pt 8pt; border-radius: 4px; font-size: 9pt;
 pre code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; margin: 8pt 0; font-size: 9.5pt; page-break-inside: avoid; }
 th, td { border: 1px solid #cfcfcf; padding: 4pt 6pt; text-align: left; vertical-align: top; }
-th { background: #e9eef4; }
+th { background: #E8F0F2; }
 tr:nth-child(even) td { background: #fafafa; }
 ul, ol { padding-left: 20pt; }
 li { margin: 2pt 0; }
 h2, h3 { break-after: avoid; }
+a { color: #316B79; }
+h1 ~ p:first-of-type img, p > img[alt="SekhVet"] { display: block; margin: 0 0 10pt 0; }

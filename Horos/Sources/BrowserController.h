@@ -597,6 +597,7 @@ extern NSString * const O2PasteboardTypeDatabaseObjectXIDs;
 - (IBAction)retrieveSelectedPODStudies:(id) sender;
 - (IBAction) queryDICOM:(id) sender;
 - (IBAction) querySelectedStudy:(id) sender;
+- (IBAction) sekhmetQueryPatientDICOMweb:(id) sender; // SekhVet Paket GC
 - (void) refreshComparativeStudies: (NSArray*) newStudies;
 + (NSArray*) comparativeServers;
 - (IBAction) viewXML:(id) sender;

@@ -71,6 +71,7 @@
 + (void) setMenus:(NSMenu*) filtersMenu :(NSMenu*) roisMenu :(NSMenu*) othersMenu :(NSMenu*) dbMenu;
 + (BOOL) isComPACS;
 + (void) installPluginFromPath: (NSString*) path;
++ (void) sekhvetApprovePluginAtPath:(NSString*) path; // SekhVet Paket GF: approve this plugin (fingerprint), e.g. after the clinic profile placed it
 + (NSString*)activePluginsDirectoryPath;
 + (NSString*)inactivePluginsDirectoryPath;
 + (NSString*)userActivePluginsDirectoryPath;

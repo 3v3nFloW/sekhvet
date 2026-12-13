@@ -1792,13 +1792,32 @@ subOpCallback(void * /*subOpCallbackData*/ ,
 	{
 		pid += 2;
 		
+		// SekhVet Paket GM (09.12.2026, dcm4chee test): on a C-GET association the PACS sends the images back as C-STORE, so we
+		// have to ask for the SCP role per storage class (SCP/SCU Role Selection, PS3.4 C.4.3, PS3.7 D.3.3.4) -- as DCMTK getscu does.
+		// Without it dcm4chee refuses every sub-operation (NoRoleSelectionException -> 0xA702, nothing arrives); Orthanc did not care.
 		for (i=0; i<numberOfDcmLongSCUStorageSOPClassUIDs && cond.good(); i++)
 		{
 			cond = ASC_addPresentationContext(
 				params, pid, dcmLongSCUStorageSOPClassUIDs[i],
-				transferSyntaxes, numTransferSyntaxes);
+				transferSyntaxes, numTransferSyntaxes, ASC_SC_ROLE_SCP);
 			pid += 2;	/* only odd presentation context id's */
 		}
+
+		// SekhVet 1.2 (user report 05.12.2026): a video keeps its transfer syntax, the sender cannot convert it. The contexts above only
+		// offer the network syntaxes, so Orthanc answered C-GET of a study with a video with "UnableToProcess" and sent nothing at
+		// all. One context per video class and video syntax (a context gets only one accepted syntax): 3 x 9 = 27, 121 of 128.
+		static const char *sekhvetVideoKlassen[] = { UID_VideoEndoscopicImageStorage, UID_VideoMicroscopicImageStorage, UID_VideoPhotographicImageStorage };
+		static const char *sekhvetVideoSyntaxen[] = { UID_MPEG2MainProfileAtMainLevelTransferSyntax, UID_MPEG2MainProfileAtHighLevelTransferSyntax,
+			UID_MPEG4HighProfileLevel4_1TransferSyntax, UID_MPEG4BDcompatibleHighProfileLevel4_1TransferSyntax,
+			UID_MPEG4HighProfileLevel4_2_For2DVideoTransferSyntax, UID_MPEG4HighProfileLevel4_2_For3DVideoTransferSyntax,
+			UID_MPEG4StereoHighProfileLevel4_2TransferSyntax, UID_HEVCMainProfileLevel5_1TransferSyntax, UID_HEVCMain10ProfileLevel5_1TransferSyntax };
+		for( int k = 0; k < 3 && cond.good(); k++)
+			for( int s = 0; s < 9 && cond.good() && pid < 256; s++)
+			{
+				const char *ts[1] = { sekhvetVideoSyntaxen[s] };
+				cond = ASC_addPresentationContext( params, pid, sekhvetVideoKlassen[k], ts, 1, ASC_SC_ROLE_SCP); // Paket GM
+				pid += 2;
+			}
 	}
 	
     return cond;

@@ -1,11 +1,11 @@
-# SekhVet
+<p><img src="docs/sekhvet-wordmark.svg" alt="SekhVet" width="260"></p>
 
 A veterinary DICOM viewer for macOS. SekhVet is a fork of [Horos](https://horosproject.org)
 4.0, which is based on OsiriX, with a layer of tools for veterinary radiology.
 
 Developed and maintained by Kappa1-VRS GmbH, Zurich, Switzerland.
 
-**Status: version 1.1.2** (October 2026; 1.1.1 and 1.1.2 are small follow-ups to 1.1; 1.0 was the first regular release). See [Status](#status) below before you rely on a function.
+**Status: version 1.2** (December 2026; signed with a Developer ID and notarised by Apple). See [Status](#status) below before you rely on a function.
 
 ---
 
@@ -28,10 +28,20 @@ shortcoming.
 
 ## Status
 
-SekhVet 1.1 follows 1.0, the first regular release after a public beta (builds 45–149, August
-to October 2026). The Horos core and the veterinary tools are in daily use in one practice.
-Functions that are new in 1.0 or 1.1 and have been tested on few devices so far are marked
-**new** here and in the manuals.
+SekhVet 1.0 was the first regular release after a public beta (builds 45–149, August to October
+2026); 1.1, 1.1.1–1.1.3 and 1.2 followed. The Horos core and the veterinary tools are in daily use in
+one practice. Functions that have been tested on few devices so far are marked **new** here and in
+the manuals.
+
+SekhVet 1.2 is the report edition: reports are sent and filed from SekhVet with any mail program,
+Pages templates fill in patient line, examination and the MRI sequence list themselves (optionally
+one template per practice), billed services end up in a monthly list for Excel or Numbers, and
+studies can be filed as teaching cases and found again in a case browser, also in the folders of
+colleagues. A clinic profile sets up every Mac of a clinic alike. DICOM videos now travel over the
+network, C-GET works with strictly standard PACS such as dcm4chee, and three unprotected servers
+inherited from Horos (XML-RPC, web portal, Bonjour database sharing) are switched off. New plugins
+load only after a question. The full list is in the
+[release notes](https://github.com/3v3nFloW/sekhvet/releases/tag/v1.2) and in the manuals, chapter 7.
 
 SekhVet 1.1.1 changed one thing only: in a fresh installation the checkbox “Activate DICOM listener
 when SekhVet is running” (Preferences › Listener) reacted only at its upper edge, so the DICOM listener
@@ -70,7 +80,13 @@ and both manuals as PDF in the Help menu.
 | Archive studies to ZIP (resumable, optional delete afterwards) | **new in 1.1.3**, tested on one device with an exFAT disk |
 | Anonymize after DICOM PS3.15 Annex E | **new in 1.1.3**, checked on CT studies from Siemens; burned-in text is not removed |
 | Don't use this screen; MPR sync with offset; tilted hanging-protocol planes | **new in 1.1.3**, tested on one or two devices |
-| Update check against GitHub | **new**, can only be judged in use with the next release |
+| Send and file reports, Pages templates with patient data and sequence list | **new in 1.2**, tested on one device, also with Proton Mail |
+| Billing codes and monthly list | **new in 1.2**, not yet used in daily practice |
+| Teaching cases and case browser | **new in 1.2**, tested on one device with a case collection on a NAS |
+| Clinic profile (one installer package for all Macs of a clinic) | **new in 1.2**, tested in a macOS 27 test installation with two standard accounts and one admin account, not yet in a clinic |
+| DICOM videos over the network; C-GET with SCP role selection | **new in 1.2**, tested in a lab against dcm4chee-arc-light 5.34.2 and Orthanc |
+| Snap MPR windows to screen edges; text straight onto the image; screenshots with measurement values | **new in 1.2**, tested on one device |
+| Update check against GitHub | in use since 1.0; a fault with release files without a build number is fixed in 1.2 |
 | macOS 27 | tested in a test installation (double MPR with a large CT, double-click zoom); daily use is on macOS 26 |
 
 No function is known to corrupt data, and measurements are reproducible on the devices tested.
@@ -117,10 +133,18 @@ Everything below lives in the **Vet Tools** menu unless stated otherwise.
 | **Display** | Screen area per monitor, readable annotation text in full colour, corner information with kVp / mA / mAs for CT and CBCT, dark mode, modality colours in the database |
 | **DICOMweb** | QIDO-RS search with sortable results, WADO-RS retrieve as a stream with a queue, STOW-RS send; Basic Auth in the keychain |
 | **Import** | Photos and PDFs into a study as DICOM, optionally attached to an existing study |
+| **Send Report** | The report of a study as PDF, filed in the folder of the referring practice, with a ready mail to the practice in any mail program; nothing is sent automatically |
+| **Report templates** | Pages templates filled with patient line, owner, animal, examination and the MRI sequence list; one template per practice if wanted |
+| **Billing** | Billing codes ticked when sending, a monthly `.xlsx` per practice (quantities only, no prices) |
+| **DICOM Export** | One file name per series (patient_date_region), flat into a folder or one ZIP, as stored or uncompressed |
+| **Teaching cases** | A study filed as one ZIP with report, comment and attachments; a case browser that searches your own and your colleagues' case folders |
+| **Archive and anonymise** | Studies to ZIP on an external disk, resumable; anonymisation after DICOM PS3.15 Annex E |
+| **Clinic profile** | A signed profile and installer package that sets up every Mac and every user of a clinic alike |
 | **Feedback** | Send Feedback… opens a prepared e-mail with build and macOS version |
 
-Removed from Horos: the Horos Cloud plugin, the hourly update check against the Horos server and
-the plugin update check.
+Removed from Horos: the Horos Cloud plugin, the hourly update check against the Horos server, the
+plugin update check, and (since 1.2) the HTTP XML-RPC server, the web portal and Bonjour database
+sharing.
 
 ## Documentation
 
@@ -142,13 +166,10 @@ open it and drag SekhVet onto the Applications folder in the window. The zip on 
 contains the same app. The beta builds (up to build 149) were pre-releases; 1.0 and later are regular releases. The SHA-256 of
 each file is in the release notes.
 
-SekhVet is ad-hoc signed and **not notarised**, so macOS blocks the first launch. Afterwards go
-to **System Settings › Privacy & Security › "Open Anyway"**. Since macOS 15 the right-click ›
-Open workaround no longer exists. The alternative:
-
-```sh
-xattr -d com.apple.quarantine /Applications/SekhVet.app
-```
+Since 1.2 SekhVet is signed with the Developer ID of Kappa1-VRS GmbH and notarised by Apple, so it
+opens without "Open Anyway" or `xattr`. Coming from 1.1.3 or older, macOS asks once more for the
+permissions (Documents, local network) and for keychain access to saved passwords, because the
+signature changed.
 
 On first launch SekhVet shows a one-time notice that it is not a certified medical device.
 
@@ -162,7 +183,9 @@ Preferences › General). It only tells you; you download the DMG and install it
 running copy before replacing it; database and settings are kept.
 
 **Network defaults:** the DICOM listener is off until you enable it in Preferences › Listener;
-SekhVet does not announce itself via Bonjour by default; there is no plugin update check.
+SekhVet does not announce itself via Bonjour by default; there is no plugin update check. C-MOVE
+only goes to nodes entered under Preferences › Locations. A new or changed plugin in the plugin
+folder loads only after you confirm it.
 
 ## Reporting problems
 
@@ -193,9 +216,9 @@ xcodebuild -project Horos.xcodeproj -scheme Horos -configuration Release \
 If `xcode-select` points at the Command Line Tools rather than Xcode, set
 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` as well.
 
-The product lands in `build/Build/Products/Release/Horos.app`. The bundle executable is still
-named `Horos` on purpose, so existing test recipes, `pgrep` patterns and plugins keep working;
-the application itself is named SekhVet.
+The product lands in `build/Build/Products/Release/Horos.app`; the product and module keep the
+name `Horos` so that existing plugins keep working. The executable inside is named `SekhVet`
+(since 1.0), and so is the process.
 
 `CMAKE_POLICY_VERSION_MINIMUM=3.5` is required because the vendored third-party projects
 predate CMake 4. Further adaptations for Xcode 26 and clang 21 are marked with `Sachmet:`
@@ -221,7 +244,8 @@ Builds are numbered consecutively (`CFBundleVersion`, shown in the About window 
 feedback template). The public beta (builds 45–149) was tagged `v1.0-beta.<build>` and published as
 pre-releases; regular releases are tagged `v1.0`, `v1.1` … and their DMG is named
 `SekhVet-<version>-build<N>-macOS.dmg`. The
-update check reads the build number from that file name. The public repository receives one commit per release on
+update check reads the build number from that file name; without one it compares the version
+tag (`v1.2`) with the running version. The public repository receives one commit per release on
 top of the Horos history, authored by Kappa1-VRS GmbH; the day-to-day history stays in the
 private working repository.
 
@@ -237,7 +261,9 @@ Foundation / Pixmeo SARL. Horos and OsiriX are trademarks of their respective ow
 project is **not affiliated with, endorsed by or supported by** the Horos Project or Pixmeo
 SARL. Please do not send SekhVet issues to them.
 
-SekhVet itself: © 2026 Kappa1-VRS GmbH, Zurich.
+SekhVet itself: © 2026 Kappa1-VRS GmbH, Zurich. SekhVet® is a trademark of Kappa1-VRS GmbH,
+registered in Switzerland (No. 861124). The code is free under the LGPL; the name is not. If you
+distribute a modified version, please give it a name of its own.
 
 ## Acknowledgements
 

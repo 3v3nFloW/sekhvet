@@ -1,0 +1,2144 @@
+{
+ "quelle": "Referenzzeilen, erzeugt 13.11.2026 -- SekhVet muss genau dasselbe liefern",
+ "faelle": [
+  {
+   "name": "echt 1 HKCL Brain Small Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 29
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast FLAIR dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Gradient Echo T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 182
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal, T2* transversal, 3D SST1 dorsal, 3D HYCE dorsal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, FLAIR dorsal, T1W transverse, T2* transverse, 3D SST1 dorsal, 3D HYCE dorsal; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 2 HKCL Brain Small Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 23
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast FLAIR dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Gradient Echo T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 182
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem Test",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem Test",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal, T2* transversal, 3D SST1 dorsal, 3D HYCE dorsal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, FLAIR dorsal, T1W transverse, T2* transverse, 3D SST1 dorsal, 3D HYCE dorsal; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 3 HKCL Brain Small Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal",
+   "en": "Native sequences: T2W sagittal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 4 HKCL Brain Small Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast FLAIR dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Gradient Echo T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 182
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal, T2* transversal, 3D SST1 dorsal, 3D HYCE dorsal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, FLAIR dorsal, T1W transverse, T2* transverse, 3D SST1 dorsal, 3D HYCE dorsal; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 5 HKCL Brain Small Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast FLAIR dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Gradient Echo T2 tra HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE dor HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 182
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL Brain Small Coil 4",
+     "t": "NEUROCRANIUM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal, T2* transversal, 3D SST1 dorsal, 3D HYCE dorsal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, FLAIR dorsal, T1W transverse, T2* transverse, 3D SST1 dorsal, 3D HYCE dorsal; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 6 HKCL Brain Small Dog Coil 2",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast FLAIR dor HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 29
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Gradient Echo T2 tra HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 29
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE dor HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 182
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 241
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL Brain Small Dog Coil 2",
+     "t": "NEUROCRANIUM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 29
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal, T2* transversal, 3D SST1 dorsal, 3D HYCE dorsal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, FLAIR dorsal, T1W transverse, T2* transverse, 3D SST1 dorsal, 3D HYCE dorsal; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "Kopf"
+  },
+  {
+   "name": "echt 7 HKCL HWS Cat Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL HWS Cat Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL STIR dor HawkAI",
+     "p": "HKCL HWS Cat Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL HWS Cat Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL HWS Cat Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 266
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL HWS Cat Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 184
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal und transversal, STIR dorsal, 3D SST1 dorsal, 3D HYCE transversal",
+   "en": "Native sequences: T2W sagittal and transverse, STIR dorsal, 3D SST1 dorsal, 3D HYCE transverse",
+   "region": "HWS"
+  },
+  {
+   "name": "echt 8 HKCL HWS Small Dog Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL STIR dor HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 286
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 184
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 28
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 184
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL HWS Small Dog Coil 4",
+     "t": "CERVICAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, STIR dorsal, T1W transversal, 3D SST1 dorsal, 3D HYCE transversal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, STIR dorsal, T1W transverse, 3D SST1 dorsal, 3D HYCE transverse; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "HWS"
+  },
+  {
+   "name": "echt 9 HKCL HWSBWS Cat Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Sag T1 HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 211
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 215
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal und transversal, STIR dorsal, T1W sagittal und transversal, 3D SST1 dorsal, 3D HYCE transversal",
+   "en": "Native sequences: T2W sagittal and transverse, STIR dorsal, T1W sagittal and transverse, 3D SST1 dorsal, 3D HYCE transverse",
+   "region": "HWS-BWS"
+  },
+  {
+   "name": "echt 10 HKCL HWSBWS Cat Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Sag T1 HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 211
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 215
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL HWSBWS Cat Coil 4",
+     "t": "CERVICO_THORACIC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal und transversal, STIR dorsal, T1W sagittal und transversal, 3D SST1 dorsal, 3D HYCE transversal",
+   "en": "Native sequences: T2W sagittal and transverse, STIR dorsal, T1W sagittal and transverse, 3D SST1 dorsal, 3D HYCE transverse",
+   "region": "HWS-BWS"
+  },
+  {
+   "name": "echt 11 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    }
+   ],
+   "de": "Nativsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal",
+   "en": "Native sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 12 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 9
+    }
+   ],
+   "de": "Nativsequenzen: STIR dorsal",
+   "en": "Native sequences: STIR dorsal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 13 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 137
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 137
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1 post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 14 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1 post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 15 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1 post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 16 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1  tra post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W transversal, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W transverse, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 17 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1 post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 18 HKCL Knee Coil 4",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC dor HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HR HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 21
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST2 sag HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 195
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 sag post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 204
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Spin Echo T1 post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 27
+    },
+    {
+     "m": "MR",
+     "b": "HKCL GE T2 FC sag HR post KM HawkAI",
+     "p": "HKCL Knee Coil 4",
+     "t": "STIFLE",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 15
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal, STIR dorsal, GE T2W sagittal und dorsal, 3D SST1 sagittal, 3D SST2 sagittal; Kontrastsequenzen: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse, STIR dorsal, GE T2W sagittal and dorsal, 3D SST1 sagittal, 3D SST2 sagittal; contrast-enhanced sequences: T1W, GE T2W sagittal, 3D SST1 sagittal",
+   "region": "Kniegelenke"
+  },
+  {
+   "name": "echt 19 HKCL LWS Medium Coil 13",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 11
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 13
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 24
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 312
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 24
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL LWS Medium Coil 13",
+     "t": "LUMBO_SACRAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 24
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, STIR dorsal, T1W transversal, 3D SST1 dorsal, 3D HYCE transversal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, STIR dorsal, T1W transverse, 3D SST1 dorsal, 3D HYCE transverse; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "LWS"
+  },
+  {
+   "name": "echt 20 HKCL LWS Medium Coil 14",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 sag HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 11
+    },
+    {
+     "m": "MR",
+     "b": "HKCL Fast STIR dor HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 13
+    },
+    {
+     "m": "MR",
+     "b": "HKCL FSE T2 tra HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 18
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D HYCE tra HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 312
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 24
+    },
+    {
+     "m": "MR",
+     "b": "HKCL 3D SST1 dor post KM HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "HKCL SE T1 tra post KM HawkAI",
+     "p": "HKCL LWS Medium Coil 14",
+     "t": "LUMBO_SACRAL",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 24
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, STIR dorsal, T1W transversal, 3D SST1 dorsal, 3D HYCE transversal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, STIR dorsal, T1W transverse, 3D SST1 dorsal, 3D HYCE transverse; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "LWS"
+  },
+  {
+   "name": "echt 21 MK BWSLWS Spule 14",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Fast STIR dor HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 sag HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 11
+    },
+    {
+     "m": "MR",
+     "b": "3D HYCE tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 365
+    },
+    {
+     "m": "MR",
+     "b": "3D SST1 dor HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "Spin Echo T1 tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal und transversal, STIR dorsal, T1W transversal, 3D SST1 dorsal, 3D HYCE transversal",
+   "en": "Native sequences: T2W sagittal and transverse, STIR dorsal, T1W transverse, 3D SST1 dorsal, 3D HYCE transverse",
+   "region": "BWS-LWS"
+  },
+  {
+   "name": "echt 22 MK BWSLWS Spule 14",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "FSE T2 sag HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 11
+    },
+    {
+     "m": "MR",
+     "b": "Fast STIR dor HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 17
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "3D HYCE tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 365
+    },
+    {
+     "m": "MR",
+     "b": "3D SST1 dor HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "Spin Echo T1 tra HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    },
+    {
+     "m": "MR",
+     "b": "3D SST1 dor post KM HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 196
+    },
+    {
+     "m": "MR",
+     "b": "Spin Echo T1 tra post KM HawkAI",
+     "p": "MK BWSLWS Spule 14",
+     "t": "THORACO_LUMBAR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 26
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal und transversal, STIR dorsal, T1W transversal, 3D SST1 dorsal, 3D HYCE transversal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal and transverse, STIR dorsal, T1W transverse, 3D SST1 dorsal, 3D HYCE transverse; contrast-enhanced sequences: T1W transverse, 3D SST1 dorsal",
+   "region": "BWS-LWS"
+  },
+  {
+   "name": "Siemens-Namen, DWI/ADC, SWI",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "t2_tse_sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "t1_se_tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "t1_se_tra_KM",
+     "c": "Gadovist",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "ep2d_diff_tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "ADC",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "t2_swi_tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W sagittal, T1W transversal, T2* transversal, DWI transversal, ADC; Kontrastsequenzen: T1W transversal",
+   "en": "Native and contrast-enhanced sequences: T2W sagittal, T1W transverse, T2* transverse, DWI transverse, ADC; contrast-enhanced sequences: T1W transverse",
+   "region": ""
+  },
+  {
+   "name": "Unbekanntes gesaeubert",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "HKCL Myelo 3D tra HawkAI",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: Myelo 3D transversal",
+   "en": "Native sequences: Myelo 3D transverse",
+   "region": ""
+  },
+  {
+   "name": "Localizer + Subtraktion weg",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Localizer",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "SUB post KM",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal",
+   "en": "Native sequences: T2W sagittal",
+   "region": ""
+  },
+  {
+   "name": "nur Hilfsserien -> leer",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Localizer",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "SR",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "",
+   "en": "",
+   "region": ""
+  },
+  {
+   "name": "ohne Kopf -> Sequenzen:",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "FSE T2 sag",
+     "n": 20
+    }
+   ],
+   "de": "Sequenzen: T2W sagittal",
+   "en": "Sequences: T2W sagittal",
+   "region": ""
+  },
+  {
+   "name": "Doppelte, Reihenfolge",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "FSE T2 tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "STIR dor",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 dor",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal, transversal und dorsal, STIR dorsal",
+   "en": "Native sequences: T2W sagittal, transverse and dorsal, STIR dorsal",
+   "region": ""
+  },
+  {
+   "name": "nur Kontrast",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "SE T1 tra post KM",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Kontrastsequenzen: T1W transversal",
+   "en": "Contrast-enhanced sequences: T1W transverse",
+   "region": ""
+  },
+  {
+   "name": "3D T1 anderes Geraet",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "3D T1 sag",
+     "h": "SIEMENS",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: 3D T1W sagittal",
+   "en": "Native sequences: 3D T1W sagittal",
+   "region": ""
+  },
+  {
+   "name": "Kontrast nur im Kopf (GE)",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Ax T1 FS",
+     "c": "IV",
+     "h": "GE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "Ax T2 FSE",
+     "h": "GE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativ- und Kontrastsequenzen: T2W transversal; Kontrastsequenzen: T1W transversal",
+   "en": "Native and contrast-enhanced sequences: T2W transverse; contrast-enhanced sequences: T1W transverse",
+   "region": ""
+  },
+  {
+   "name": "nativ im Namen schlaegt Kontrastfeld",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "T1 nativ tra",
+     "c": "Dotarem",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: T1W transversal",
+   "en": "Native sequences: T1W transverse",
+   "region": ""
+  },
+  {
+   "name": "kurze Sekundaerserie weg",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Screen",
+     "i": "SECONDARY",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 2
+    },
+    {
+     "m": "MR",
+     "b": "FSE T2 sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal",
+   "en": "Native sequences: T2W sagittal",
+   "region": ""
+  },
+  {
+   "name": "Region CT Siemens Thorax + Abdomen",
+   "serien": [
+    {
+     "m": "CT",
+     "b": "Topogramm 0.6 T80f",
+     "i": "ORIGINAL\\PRIMARY\\LOCALIZER",
+     "h": "SIEMENS",
+     "g": "Vet-MR Grande",
+     "n": 1
+    },
+    {
+     "m": "CT",
+     "b": "Thorax 1.0 Br40",
+     "k": "Br40",
+     "h": "SIEMENS",
+     "g": "Vet-MR Grande",
+     "n": 300
+    },
+    {
+     "m": "CT",
+     "b": "Abdomen KM 1.0 Br40",
+     "k": "Br40",
+     "c": "Omnipaque",
+     "h": "SIEMENS",
+     "g": "Vet-MR Grande",
+     "n": 400
+    }
+   ],
+   "de": "",
+   "en": "",
+   "region": "Thorax und Abdomen"
+  },
+  {
+   "name": "Region Protokoll mit Gewichtsklasse",
+   "serien": [
+    {
+     "m": "CT",
+     "b": " 1.0  FC08",
+     "p": "Thorax 15 bis 30 kg",
+     "k": "FC08",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "",
+   "en": "",
+   "region": "Thorax"
+  },
+  {
+   "name": "Region nur Koerperteil",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Series 3",
+     "t": "ABDOMEN",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: Series 3",
+   "en": "Native sequences: Series 3",
+   "region": "Abdomen"
+  },
+  {
+   "name": "Region Wirbelsaeule + Abschnitt",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Wirbelsäule sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "LWS tra",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: Wirbelsäule sagittal, LWS transversal",
+   "en": "Native sequences: Wirbelsäule sagittal, LWS transverse",
+   "region": "LWS"
+  },
+  {
+   "name": "Region Ganzkoerper neben echter Region",
+   "serien": [
+    {
+     "m": "CT",
+     "b": "Abdomen Ganzkörper",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "CT",
+     "b": "Thorax",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "",
+   "en": "",
+   "region": "Thorax und Abdomen"
+  },
+  {
+   "name": "Region drei mit Bindestrich",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Kopf",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "Hals",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    },
+    {
+     "m": "MR",
+     "b": "Thorax",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: Kopf, Hals, Thorax",
+   "en": "Native sequences: Kopf, Hals, Thorax",
+   "region": "Kopf-Hals-Thorax"
+  },
+  {
+   "name": "Region nichts erkennbar",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "FSE T2 sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: T2W sagittal",
+   "en": "Native sequences: T2W sagittal",
+   "region": ""
+  },
+  {
+   "name": "Region Hals nicht Halswirbel",
+   "serien": [
+    {
+     "m": "MR",
+     "b": "Halswirbelsäule sag",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 20
+    }
+   ],
+   "de": "Nativsequenzen: Halswirbelsäule sagittal",
+   "en": "Native sequences: Halswirbelsäule sagittal",
+   "region": "HWS"
+  },
+  {
+   "name": "Region Claris DX-Rohdaten weg",
+   "serien": [
+    {
+     "m": "DX",
+     "b": "CT",
+     "h": "ESAOTE",
+     "g": "Vet-MR Grande",
+     "n": 400
+    },
+    {
+     "m": "CT",
+     "b": "Dental",
+     "h": "iCRco",
+     "g": "Claris",
+     "n": 20
+    }
+   ],
+   "de": "",
+   "en": "",
+   "region": "Kopf"
+  }
+ ]
+}

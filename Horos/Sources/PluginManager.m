@@ -45,6 +45,9 @@
 #import "NSFileManager+N2.h"
 #import "NSString+SymlinksAndAliases.h"
 #import "NSMutableDictionary+N2.h"
+#import "SekhmetTesthaken.h" // SekhVet Paket GF
+#import <CommonCrypto/CommonDigest.h> // SekhVet Paket GF: plugin fingerprints
+#import <Security/Security.h> // SekhVet Paket GF: signature shown in the question
 #import "PreferencesWindowController.h"
 #import "N2Debug.h"
 #import "url.h"
@@ -564,9 +567,161 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
 }
 
 
+#pragma mark - SekhVet Paket GF: approval of plugins
+
+// SekhVet Paket GF (07.12.2026): SekhVet stays an open platform -- plugins load without our signature
+// (disable-library-validation stays) -- but no plugin loads unnoticed any more. Every plugin
+// is identified by a fingerprint (SHA-256 over the names and contents of all files of the bundle). A new or changed
+// fingerprint is asked once: "Load" approves it, "Don't Load" moves the plugin to the "Plugins Disabled" folder
+// (switch it on again in the Plugin Manager, which approves it). Plugins present at the first start with this
+// package are approved silently; installing by double-click and switching on in the Plugin Manager approve too;
+// the clinic profile (Paket GE) approves its plugins with +sekhvetApprovePluginAtPath:.
+// The approvals are a list in the preferences (not imported by Settings import): this keeps plugins from loading
+// unnoticed, it is no protection against a program that already runs with the user's rights.
+
+static NSString * const SekhVetPluginFreigabenKey = @"SekhVetPluginFreigaben";        // fingerprint -> bundle name
+static NSString * const SekhVetPluginBestandKey = @"SekhVetPluginFreigabeBestand";    // YES once the first discovery with GF has run
+static BOOL gSekhVetPluginBestand = NO;                                               // this discovery approves what is there
+
++ (NSString*) sekhvetPluginFingerprint:(NSString*) bundlePath
+{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    BOOL isDir = NO;
+    if( bundlePath.length == 0 || [fm fileExistsAtPath: bundlePath isDirectory: &isDir] == NO) return nil;
+
+    CC_SHA256_CTX ctx;
+    CC_SHA256_Init( &ctx);
+
+    NSArray *files = isDir ? [[fm subpathsOfDirectoryAtPath: bundlePath error: NULL] sortedArrayUsingSelector: @selector(compare:)] : @[@""];
+    for( NSString *rel in files)
+    {
+        if( [[rel lastPathComponent] isEqualToString: @".DS_Store"]) continue;   // Finder writes it when the package is opened
+        NSString *full = rel.length ? [bundlePath stringByAppendingPathComponent: rel] : bundlePath;
+        NSDictionary *attr = [fm attributesOfItemAtPath: full error: NULL];
+        NSString *type = [attr fileType];
+        const char *name = [rel UTF8String];
+        CC_SHA256_Update( &ctx, name, (CC_LONG) strlen( name) + 1);
+        if( [type isEqualToString: NSFileTypeSymbolicLink])
+        {
+            const char *target = [[fm destinationOfSymbolicLinkAtPath: full error: NULL] UTF8String];
+            if( target) CC_SHA256_Update( &ctx, target, (CC_LONG) strlen( target) + 1);
+        }
+        else if( [type isEqualToString: NSFileTypeRegular])
+        {
+            NSData *d = [NSData dataWithContentsOfFile: full options: NSDataReadingMappedIfSafe error: NULL];
+            if( d == nil) return nil;   // unreadable: no fingerprint, the plugin is not loaded
+            CC_SHA256_Update( &ctx, [d bytes], (CC_LONG) [d length]);
+        }
+    }
+
+    unsigned char md[ CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256_Final( md, &ctx);
+    NSMutableString *hex = [NSMutableString stringWithCapacity: 2 * CC_SHA256_DIGEST_LENGTH];
+    for( int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [hex appendFormat: @"%02x", md[ i]];
+    return hex;
+}
+
++ (NSString*) sekhvetPluginSignatureText:(NSString*) bundlePath
+{
+    NSString *text = NSLocalizedString( @"not signed", nil);
+    SecStaticCodeRef code = NULL;
+    if( SecStaticCodeCreateWithPath( (CFURLRef) [NSURL fileURLWithPath: bundlePath], kSecCSDefaultFlags, &code) == errSecSuccess && code)
+    {
+        CFDictionaryRef info = NULL;
+        if( SecCodeCopySigningInformation( code, kSecCSSigningInformation, &info) == errSecSuccess && info)
+        {
+            NSDictionary *d = (NSDictionary*) info;
+            NSString *team = [d objectForKey: (NSString*) kSecCodeInfoTeamIdentifier];
+            if( team.length)
+                text = [NSString stringWithFormat: NSLocalizedString( @"signed by developer team %@", nil), team];
+            else if( [d objectForKey: (NSString*) kSecCodeInfoIdentifier])
+                text = NSLocalizedString( @"signed without a developer (ad hoc)", nil);
+            CFRelease( info);
+        }
+        CFRelease( code);
+    }
+    return text;
+}
+
++ (void) sekhvetApprovePluginAtPath:(NSString*) path
+{
+    NSString *resolved = [[path stringByResolvingAlias] stringByStandardizingPath];
+    NSString *fp = [PluginManager sekhvetPluginFingerprint: resolved];
+    if( fp == nil) { NSLog( @"SekhVet plugins: cannot approve %@, not readable", [resolved lastPathComponent]); return; }
+
+    NSMutableDictionary *ok = [NSMutableDictionary dictionaryWithDictionary: [[NSUserDefaults standardUserDefaults] dictionaryForKey: SekhVetPluginFreigabenKey]];
+    [ok setObject: [resolved lastPathComponent] forKey: fp];
+    [[NSUserDefaults standardUserDefaults] setObject: ok forKey: SekhVetPluginFreigabenKey];
+    NSLog( @"SekhVet plugins: %@ approved (%@)", [resolved lastPathComponent], [fp substringToIndex: 12]);
+}
+
+// "Don't Load": into the "Plugins Disabled" folder that belongs to the folder the plugin lies in
++ (void) sekhvetDisablePluginAtPath:(NSString*) resolved
+{
+    NSString *parent = [[resolved stringByDeletingLastPathComponent] stringByStandardizingPath];
+    NSArray *active = [PluginManager activeDirectories], *inactive = [PluginManager inactiveDirectories];
+    for( NSUInteger i = 0; i < active.count && i < inactive.count; i++)
+    {
+        if( [[[active objectAtIndex: i] stringByStandardizingPath] isEqualToString: parent])
+        {
+            NSString *dest = [[inactive objectAtIndex: i] stringByAppendingPathComponent: [resolved lastPathComponent]];
+            NSFileManager *fm = [NSFileManager defaultManager];
+            [fm createDirectoryAtPath: [inactive objectAtIndex: i] withIntermediateDirectories: YES attributes: nil error: NULL];
+            if( [fm fileExistsAtPath: dest]) [fm removeItemAtPath: dest error: NULL];   // an older disabled copy
+            if( [fm moveItemAtPath: resolved toPath: dest error: NULL] == NO)
+                [PluginManager movePluginFromPath: resolved toPath: dest];   // folder not writable (system folder): asks for an admin password
+            NSLog( @"SekhVet plugins: %@ not approved, moved to %@", [resolved lastPathComponent], [inactive objectAtIndex: i]);
+            return;
+        }
+    }
+    NSLog( @"SekhVet plugins: %@ not approved, not loaded", [resolved lastPathComponent]);
+}
+
 + (BOOL) isPluginBundleSignatureValid:(NSString*) path
 {
-    return YES;
+    NSString *resolved = [[path stringByResolvingAlias] stringByStandardizingPath];
+
+
+    NSString *fp = [PluginManager sekhvetPluginFingerprint: resolved];
+    if( fp == nil) { NSLog( @"SekhVet plugins: %@ not readable, not loaded", [resolved lastPathComponent]); return NO; }
+
+    NSDictionary *ok = [[NSUserDefaults standardUserDefaults] dictionaryForKey: SekhVetPluginFreigabenKey];
+    if( [ok objectForKey: fp]) return YES;
+
+    if( gSekhVetPluginBestand)   // first start with this package: what is installed stays as it was
+    {
+        [PluginManager sekhvetApprovePluginAtPath: resolved];
+        return YES;
+    }
+
+    BOOL changed = [[ok allValues] containsObject: [resolved lastPathComponent]];
+    int answer = -1;   // 1 load, 0 don't load
+#if SEKHVET_TESTHAKEN
+    const char *test = sekhvetTesthaken( "SEKHVET_PLUGIN_ANTWORT");   // headless tests: "laden" or "nicht"
+    if( test) answer = (strcmp( test, "laden") == 0) ? 1 : 0;
+    else if( sekhvetTesthaken( "SEKHVET_SKIP_DISCLAIMER")) answer = 1;   // other headless tests: never block on the question
+#endif
+    if( answer < 0)
+    {
+        NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+        [alert setAlertStyle: NSWarningAlertStyle];
+        [alert setMessageText: changed ? [NSString stringWithFormat: NSLocalizedString( @"The plugin \u201c%@\u201d has changed", nil), [[resolved lastPathComponent] stringByDeletingPathExtension]]
+                                       : [NSString stringWithFormat: NSLocalizedString( @"New plugin \u201c%@\u201d", nil), [[resolved lastPathComponent] stringByDeletingPathExtension]]];
+        [alert setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"%@\n\nFolder: %@\nSignature: %@\n\nA plugin runs inside SekhVet with the same rights: it can read and change all studies. Load it only if you know where it comes from. \u201cDon't Load\u201d moves it to \u201cPlugins Disabled\u201d; you can switch it on again in the Plugin Manager.", nil),
+            changed ? NSLocalizedString( @"This plugin is different from the version that was approved on this Mac.", nil) : NSLocalizedString( @"This plugin has not been approved on this Mac yet.", nil),
+            [resolved stringByDeletingLastPathComponent], [PluginManager sekhvetPluginSignatureText: resolved]]];
+        [alert addButtonWithTitle: NSLocalizedString( @"Don't Load", nil)];
+        [alert addButtonWithTitle: NSLocalizedString( @"Load", nil)];
+        answer = ([alert runModal] == NSAlertSecondButtonReturn) ? 1 : 0;
+    }
+
+    if( answer == 1)
+    {
+        [PluginManager sekhvetApprovePluginAtPath: resolved];
+        return YES;
+    }
+    [PluginManager sekhvetDisablePluginAtPath: resolved];
+    return NO;
 }
 
 
@@ -778,6 +933,7 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
 		[fusionPluginsMenu insertItemWithTitle:NSLocalizedString(@"Select a fusion plug-in", nil) action:nil keyEquivalent:@"" atIndex:0];
 		
 		NSLog( @"|||||||||||||||||| Plugins loading START ||||||||||||||||||");
+		gSekhVetPluginBestand = ([[NSUserDefaults standardUserDefaults] boolForKey: SekhVetPluginBestandKey] == NO); // SekhVet Paket GF
         #ifndef OSIRIX_LIGHT
 		
         // SekhVet Paket CT: the marker used to be "~/Library/Application Support/Plugin_Loading", shared with Horos. It now lives in the SekhVet folder.
@@ -841,6 +997,7 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
                     for (NSInteger i = 0; i < [args count]; ++i)
                         if ([[args objectAtIndex:i] isEqualToString:@"--LoadPlugin"] && [args count] > i+1) {
                             NSString* pluginpath = [args objectAtIndex:++i];
+                            [PluginManager sekhvetApprovePluginAtPath: pluginpath]; // SekhVet Paket GF: named on the command line by the developer = approved
                             [cl addObject:pluginpath];
                             [dontLoadOtherWithTheseNames addObject:pluginpath.lastPathComponent];
                         }
@@ -893,6 +1050,12 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
         
         for (id path in pathsOfPluginsToLoad)
             [PluginManager loadPluginAtPath:path];
+
+        if( gSekhVetPluginBestand) // SekhVet Paket GF: from now on new or changed plugins are asked
+        {
+            [[NSUserDefaults standardUserDefaults] setBool: YES forKey: SekhVetPluginBestandKey];
+            gSekhVetPluginBestand = NO;
+        }
             
 		#endif
 		
@@ -1074,6 +1237,7 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
 				NSString *sourcePath = [NSString stringWithFormat:@"%@/%@", inactivePath, name];
 				NSString *destinationPath = [NSString stringWithFormat:@"%@/%@", activePath, name];
 				[PluginManager movePluginFromPath:sourcePath toPath:destinationPath];
+				[PluginManager sekhvetApprovePluginAtPath: destinationPath]; // SekhVet Paket GF: switched on by the user = approved
 			}
 		}
 	}
@@ -1268,6 +1432,7 @@ BOOL gPluginsAlertAlreadyDisplayed = NO;
     
     // move the new plugin to the plugin folder				
     [PluginManager movePluginFromPath: path toPath: destinationPath];
+    [PluginManager sekhvetApprovePluginAtPath: destinationPath]; // SekhVet Paket GF: the user confirmed the installation
     
 //    // load the plugin - The User has to restart
 //    [PluginManager loadPluginAtPath: destinationPath];

@@ -64,6 +64,8 @@
 #import "SekhmetSequenz.h" // SekhVet Paket CA: Sequenz-Plaketten
 #import "SekhmetWindowing.h" // SekhVet Paket AE
 #import "SekhmetToolbarMore.h" // SekhVet Paket EP: verdeckte Knoepfe als Streifen unter der Leiste
+#import "SekhmetDCMViewKategorie.h" // SekhVet Paket EZ: Sync mit Versatz im 2D-Viewer
+#import "SekhmetScreenshot.h" // SekhVet Paket FV
 #import "ViewerController.h"
 #import "BrowserController.h"
 #import "Wait.h"
@@ -240,9 +242,7 @@ NSInteger sortROIByName(id roi1, id roi2, void *context)
 
 @end
 
-@interface BrowserController (SekhmetReportPilot)
-+ (BOOL) sekhmetReportPilotAktiv;
-@end
+#import "SekhmetSymbole.h" // SekhVet Paket FS
 
 @implementation ViewerControllerOperation
 
@@ -4368,6 +4368,12 @@ static volatile int numberOfThreadsForRelisce = 0;
                 }
             }
             
+            if( found == NO && [series isKindOfClass: [DicomSeries class]] && [SekhmetUeberlagerung istGestapelt: self] && sekhvetTesthaken( "SEKHVET_EU_KNOCKOUT") == NULL) // SekhVet Paket EU: Overlay erst sauber beenden (Messungen an der Bezugsserie), dann zeigt Horos die Serie
+            {
+                [SekhmetUeberlagerung ersetzeStapel: self durchSerie: series];
+                return;
+            }
+            
             if( found == NO)
             {
                 BOOL savedAUTOHIDEMATRIX = [[NSUserDefaults standardUserDefaults] boolForKey:@"AUTOHIDEMATRIX"];
@@ -6139,6 +6145,9 @@ static ViewerController *draggedController = nil;
 {
     // Required delegate method:  Given an item identifier, this method returns an item
     // The toolbar will use this method to obtain toolbar items that can be displayed in the customization sheet, or in the toolbar itself
+    // SekhVet Paket GI (08.12.): the "Screen" popup is gone -- Vet Tools > Display is the one place for the
+    // screen areas (the popup showed a stale value and did not follow the panel). Toolbars saved with it drop it here.
+    if( [itemIdent isEqualToString: SekhmetScreenAreaToolbarItemIdentifier]) return nil;
     NSToolbarItem *toolbarItem = [[[NSToolbarItem alloc] initWithItemIdentifier: itemIdent] autorelease];
     
     if ([itemIdent isEqualToString: QTSaveToolbarItemIdentifier])
@@ -6239,17 +6248,6 @@ static ViewerController *draggedController = nil;
     else if ([itemIdent isEqualToString: @"SekhmetNorbergDelete"] || [itemIdent isEqualToString: @"SekhmetDIDelete"]) { // SekhVet Paket CS: entfallen, in gesicherten Leisten still weglassen
         toolbarItem = nil;
     }
-    else if ([itemIdent isEqualToString: SekhmetReportPilotViewerToolbarItemIdentifier]) { // privat: offene Studie an ReportPilot
-        [toolbarItem setLabel: @"ReportPilot"];
-        [toolbarItem setPaletteLabel: @"ReportPilot"];
-        [toolbarItem setToolTip: NSLocalizedString(@"Write the report for this study in ReportPilot", nil)];
-        NSImage *bild = nil;
-        if( [NSImage respondsToSelector: @selector(imageWithSystemSymbolName:accessibilityDescription:)])
-            bild = [NSImage performSelector: @selector(imageWithSystemSymbolName:accessibilityDescription:) withObject: @"doc.text" withObject: @"ReportPilot"];
-        [toolbarItem setImage: bild ?: [NSImage imageNamed: XMLToolbarItemIdentifier]];
-        [toolbarItem setTarget: self];
-        [toolbarItem setAction: @selector(sekhmetReportPilotViewer:)];
-    }
     else if ([itemIdent isEqualToString: SekhmetScreenAreaToolbarItemIdentifier]) { // SekhVet: Bildschirmflaeche je Bildschirm
         NSPopUpButton *pb = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 0, 0, 150, 22) pullsDown: NO] autorelease];
         [pb addItemsWithTitles: [SekhmetDisplayPanel areaModeNames]];
@@ -6295,6 +6293,9 @@ static ViewerController *draggedController = nil;
     }
     else if ([itemIdent isEqualToString: SekhmetMessNavigatorToolbarItemIdentifier]) { // SekhVet Paket DO: Messungen-Navigator ein/aus
         [SekhmetMessNavigator konfiguriereToolbarItem: toolbarItem viewer: self];
+    }
+    else if ([itemIdent isEqualToString: SekhmetScreenshotToolbarItemIdentifier]) { // SekhVet Paket FV: Screenshot mit Messwerten
+        [SekhmetScreenshot konfiguriereToolbarItem: toolbarItem viewer: self];
     }
     else if ([itemIdent isEqualToString: SekhmetMessLoeschenToolbarItemIdentifier]) { // SekhVet Paket DO: alle Messungen loeschen
         [SekhmetMessNavigator konfiguriereLoeschenToolbarItem: toolbarItem viewer: self];
@@ -6825,7 +6826,7 @@ static ViewerController *draggedController = nil;
 							 SekhmetDIToolbarItemIdentifier,
                              SekhmetMessNavigatorToolbarItemIdentifier, // SekhVet Paket DO
                              SekhmetMessLoeschenToolbarItemIdentifier,  // SekhVet Paket DO
-            SekhmetScreenAreaToolbarItemIdentifier,
+                             SekhmetScreenshotToolbarItemIdentifier,    // SekhVet Paket FV
             PropagateSettingsToolbarItemIdentifier,
             PlayToolbarItemIdentifier,
             SpeedToolbarItemIdentifier,
@@ -6865,7 +6866,7 @@ static ViewerController *draggedController = nil;
 							 SekhmetDIToolbarItemIdentifier,
                              SekhmetMessNavigatorToolbarItemIdentifier, // SekhVet Paket DO
                              SekhmetMessLoeschenToolbarItemIdentifier,  // SekhVet Paket DO
-                             SekhmetScreenAreaToolbarItemIdentifier,
+                             SekhmetScreenshotToolbarItemIdentifier,    // SekhVet Paket FV
                              PropagateSettingsToolbarItemIdentifier,
                              ResetToolbarItemIdentifier,
                              RevertToolbarItemIdentifier,
@@ -6903,7 +6904,6 @@ static ViewerController *draggedController = nil;
                              GrowingRegionItemIdentifier,
                              SetPixelValueItemIdentifier,
                              nil];
-    if( [BrowserController sekhmetReportPilotAktiv]) [array addObject: SekhmetReportPilotViewerToolbarItemIdentifier]; // privat
     
     if([AppController canDisplay12Bit]) [array addObject: LUT12BitToolbarItemIdentifier];
     
@@ -16673,6 +16673,8 @@ static float oldsetww, oldsetwl;
 
 - (void) notificationSyncSeries:(NSNotification*)note
 {
+    [self sekhmetSyncKnopfBeschriften]; // SekhVet Paket EZ: "Sync" / "Offset Sync"
+
     if( SyncButtonBehaviorIsBetweenStudies)
     {
         if( SYNCSERIES)
@@ -16742,16 +16744,10 @@ static float oldsetww, oldsetwl;
     }
     else
     {
-        if( [imageView syncro] == syncroOFF)
-        {
-            if( [[[NSApplication sharedApplication] currentEvent] modifierFlags] & NSAlternateKeyMask)
-                [imageView setSyncro: syncroREL];
-            else
-                [imageView setSyncro: syncroLOC];
-        }
-        else [imageView setSyncro: syncroOFF];
-        
-        [imageView becomeMainWindow];
+        // SekhVet Paket EZ: Option-Klick koppelt mit Versatz (mm), auch bei laufendem Sync; normaler Klick wie bisher aus/absolut.
+        // Nur ein echter Klick zaehlt — SyncSeries: wird auch intern mit sender == self gerufen.
+        NSEvent *ev = [[NSApplication sharedApplication] currentEvent];
+        [self sekhmetSyncKlickMitVersatz: sender != self && ev != nil && ([ev modifierFlags] & NSEventModifierFlagOption) != 0];
     }
 }
 
@@ -16783,6 +16779,12 @@ static float oldsetww, oldsetwl;
     
     if( allFromSameStudy == NO) SyncButtonBehaviorIsBetweenStudies = YES;
     else SyncButtonBehaviorIsBetweenStudies = NO;
+    
+    if( SyncButtonBehaviorIsBetweenStudies && previousSyncButtonBehaviorIsBetweenStudies == NO) // SekhVet Paket EZ: im Studien-Modus gilt Horos' eigener Versatz, unserer endet
+    {
+        [DCMView sekhmetSyncVersatzAus];
+        [ViewerController sekhmetSyncKnoepfeBeschriften];
+    }
     
     if(( SyncButtonBehaviorIsBetweenStudies == YES && previousSyncButtonBehaviorIsBetweenStudies == NO) || SyncButtonBehaviorIsBetweenStudies == NO)
     {

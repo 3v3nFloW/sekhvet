@@ -11,7 +11,7 @@ setopt null_glob
 DOCS=${0:A:h}
 export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
 
-sekhvet_manual_hash() { cat "$DOCS/Anleitung-DE.md" "$DOCS/Manual-EN.md" "$DOCS/sekhvet-doc.css" "$DOCS/build-pdf.sh" | shasum -a 256 | cut -c1-64; }
+sekhvet_manual_hash() { cat "$DOCS/Anleitung-DE.md" "$DOCS/Manual-EN.md" "$DOCS/sekhvet-doc.css" "$DOCS/sekhvet-wordmark.svg" "$DOCS/build-pdf.sh" | shasum -a 256 | cut -c1-64; }
 [[ $1 == --hash ]] && { sekhvet_manual_hash; exit 0; }
 
 OUT=${1:-$DOCS/pdf}
@@ -32,7 +32,7 @@ trap 'rm -rf "$TMP"' EXIT
 rm -f "$OUT/quelle.sha256"
 for pair in "Anleitung-DE:SekhVet-Anleitung-DE:SekhVet — Anleitung:de-CH" "Manual-EN:SekhVet-Manual-EN:SekhVet — User Guide:en"; do
   src=${pair%%:*}; rest=${pair#*:}; dst=${rest%%:*}; rest=${rest#*:}; title=${rest%%:*}; lang=${rest#*:}
-  pandoc "$DOCS/$src.md" -f gfm -t html5 -s --metadata pagetitle="$title" --metadata lang=$lang --css "$DOCS/sekhvet-doc.css" --embed-resources -o "$TMP/$dst.html"
+  pandoc "$DOCS/$src.md" -f gfm -t html5 -s --metadata pagetitle="$title" --metadata lang=$lang --css "$DOCS/sekhvet-doc.css" --resource-path="$DOCS" --embed-resources -o "$TMP/$dst.html"
   rm -f "$OUT/$dst.pdf"
   "$CHROME" --headless --disable-gpu --no-pdf-header-footer --user-data-dir="$TMP/profil" --print-to-pdf="$OUT/$dst.pdf" "file://$TMP/$dst.html" >/dev/null 2>&1 || true
   pages=$(python3 -c "import re,sys;d=open(sys.argv[1],'rb').read();print(len(re.findall(rb'/Type\s*/Page[^s]',d)))" "$OUT/$dst.pdf" 2>/dev/null || echo 0)

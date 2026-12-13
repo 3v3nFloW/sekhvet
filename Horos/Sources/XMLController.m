@@ -922,24 +922,24 @@ extern int delayedTileWindows;
 		
 		if( found)
 		{
-			[cell setTextColor: [NSColor blackColor]];
+			[cell setTextColor: [NSColor controlTextColor]]; // Sekhmet: Systemfarben statt Schwarz/Grau - im Dunkelmodus lesbar
 			[cell setFont:[NSFont boldSystemFontOfSize:12]];
 		}
 		else
 		{
-			[cell setTextColor: [NSColor grayColor]];
+			[cell setTextColor: [NSColor secondaryLabelColor]];
 			[cell setFont:[NSFont systemFontOfSize:12]];
 		}
 	}
 	else
 	{
-		[cell setTextColor: [NSColor blackColor]];
+		[cell setTextColor: [NSColor controlTextColor]];
 		[cell setFont:[NSFont systemFontOfSize:12]];
 	}
 	[cell setLineBreakMode: NSLineBreakByTruncatingMiddle];
     
      if( [modifiedFields containsObject: [self getPath: item]])
-         [cell setTextColor: [NSColor redColor]];
+         [cell setTextColor: [NSColor systemRedColor]];
 }
 
 // Sekhmet (DG): Trenner nach dem ersten Wert, nicht nach dem ersten nicht-leeren - ein leerer erster Wert verschob sonst

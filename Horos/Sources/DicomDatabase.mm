@@ -2398,7 +2398,14 @@ static NSString *SekhmetImportImageLookupKey(NSString *sopUID, int frameID)
                                         if (p && [[NSFileManager defaultManager] fileExistsAtPath: p])
                                         {
                                             NSDictionary *fattrs = [[NSFileManager defaultManager] attributesOfItemAtPath: p error: nil];
-                                            if ([[curDict objectForKey: @"studyDate"] isEqualToDate: [fattrs objectForKey: NSFileModificationDate]])
+                                            // Sekhmet (FN): the SR content date has whole seconds, APFS keeps fractions -
+                                            // isEqualToDate: never matched, so every save of the open report (Pages, Word)
+                                            // was replaced from the SR a few seconds later and Pages said "changed by another
+                                            // program". Up to date = file is in the same second as the SR or newer; an older
+                                            // SR must never overwrite a newer file on disk.
+                                            NSDate *srDate = [curDict objectForKey: @"studyDate"];
+                                            NSDate *fileDate = [fattrs objectForKey: NSFileModificationDate];
+                                            if (srDate && fileDate && [fileDate timeIntervalSinceDate: srDate] > -1.0)
                                                 reportUpToDate = YES;
                                         }
                                         

@@ -81,6 +81,8 @@
 	BOOL sekhmetAfterMenu; // SekhVet Paket DQ: the tools menu just closed; the next left drag may come without its mouseDown
 	BOOL sekhmetRightDragged;
 	NSPoint sekhmetRotatePrev; // SekhVet Paket CY: last mouse point (view coordinates) of a free-rotate drag
+	BOOL sekhmetLeftDown; // SekhVet Paket FW: this view got the mouseDown of the current left-button gesture
+	NSTimeInterval sekhmetFWLogTime; // SekhVet Paket FW: rate limit of the trace lines
 }
 
 @property (readonly) DCMPix *pix;

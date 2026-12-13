@@ -106,6 +106,19 @@ Braucht den Bau **mit** Testhaken.
   beiden Richtungen, Kopplungsprobe, Preset-Wechsel (Merkstand neu), aus, wieder absolut. Gemessen wird die
   Beziehung der Lagen in mm und Grad. Erwartet `ERGEBNIS 12/12` und `Prefs byte-gleich zur Sicherung`
   (Prefs werden gesichert und ueber cfprefsd zurueckgespielt).
+## Testskript Paket EZ (12.11.2026)
+
+Braucht den Bau **mit** Testhaken.
+
+- `versatz-sync-2d-e2e.sh <PatientID> "<Serie A>:<Serie B>" [knockout]` — 2D-Sync mit Versatz (Option-Klick auf Sync)
+  zwischen zwei 2D-Fenstern derselben Studie. Zwoelf Schritte: absolut, aus, B allein ~20 mm verschoben, Option-Klick
+  (nichts springt, Knopf "Offset Sync"), A ~15 mm weiter, Mausrad, B ~25 mm, Rueckweg, Option-Klick bei laufendem Versatz,
+  aus, wieder absolut, setSyncro (Hanging Protocol) beendet den Versatz. Gemessen in mm (sliceLocation). Ist Serie B nicht
+  angezeigt, laedt der Haken sie in ein anderes Fenster. Studio: `<PatientID> "nativ:KM"` (0,6/0,6 mm) und `178 "WT nativ:WT KM"`
+  (0,5/0,8 mm, prueft mm statt Bildzahl). Erwartet `ERGEBNIS 12/12` und `Prefs byte-gleich`; mit `knockout` muessen die
+  Schritte 5-8 rot werden (12.11.: 8/12). Headless wird das Fenster nicht Hauptfenster; der Haken leert dann den Merker des
+  vordersten Fensters wie `windowDidBecomeMain:` und schreibt das ins Protokoll.
+
 ## Testskript Paket EM (04.11.2026)
 
 Braucht den Bau **mit** Testhaken.

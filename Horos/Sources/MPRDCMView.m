@@ -41,6 +41,7 @@
 #import "SekhmetSpine.h" // Sekhmet
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ: Ueberlagern
 #import "SekhmetLupe.h" // SekhVet Paket CE
+#import "SekhmetDCMViewKategorie.h" // SekhVet Paket GA: text straight onto the image
 #import "MPRDCMView.h"
 #import "VRController.h"
 #import "VRView.h"
@@ -360,6 +361,65 @@ unsigned int minimumStep;
 	return NO;
 }
 
+// SekhVet Paket FW: trace for "the image goes completely black or white on a click" (owner 03.12.2026: Double MPR,
+// switched to Rotate in the right-click menu, short click on the image, all three planes black, dragging WL/WW again
+// brought it back; rare, not reproducible). The slice data was fine (no Paket BF "uniform slice" line), so the
+// window level jumped. This logs one line when a view's WL/WW jumps in a single step, and when a drag or mouseUp
+// reaches a view that did not get the mouseDown of that gesture - with tool, event and caller, no patient data.
+// Read with: log show --last 1h --predicate 'process == "SekhVet"' | grep "SekhVet FW"
+static NSString* sekhmetFWEvent( void)
+{
+    NSEvent *e = [NSApp currentEvent];
+    if( e == nil) return @"none";
+    NSEventType t = [e type];
+    BOOL mouse = (t == NSEventTypeLeftMouseDown || t == NSEventTypeLeftMouseUp || t == NSEventTypeLeftMouseDragged ||
+                  t == NSEventTypeRightMouseDown || t == NSEventTypeRightMouseUp || t == NSEventTypeRightMouseDragged ||
+                  t == NSEventTypeOtherMouseDown || t == NSEventTypeOtherMouseUp);
+    return [NSString stringWithFormat: @"type %d clicks %ld flags 0x%lx win %ld", (int) t, mouse ? (long) [e clickCount] : 0L,
+            (unsigned long) ([e modifierFlags] & NSEventModifierFlagDeviceIndependentFlagsMask), (long) [e windowNumber]];
+}
+
+static NSString* sekhmetFWCallers( void)
+{
+    NSArray *s = [NSThread callStackSymbols];
+    NSMutableArray *out = [NSMutableArray array];
+    for( NSUInteger i = 2; i < s.count && out.count < 10; i++)
+    {
+        NSString *line = [s objectAtIndex: i];
+        NSRange r = [line rangeOfString: @"0x"];
+        if( r.location != NSNotFound)
+        {
+            NSRange sp = [line rangeOfString: @" " options: 0 range: NSMakeRange( r.location, line.length - r.location)];
+            if( sp.location != NSNotFound) line = [line substringFromIndex: sp.location + 1];
+        }
+        [out addObject: line];
+    }
+    return [out componentsJoinedByString: @" < "];
+}
+
+- (void) sekhmetFWLog:(NSString*) what
+{
+    if( [NSThread isMainThread] == NO) return; // currentEvent and the rate limit are main-thread state
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if( now - sekhmetFWLogTime < 1.0) return;
+    sekhmetFWLogTime = now;
+    NSLog( @"SekhVet FW %@ | view %d tool %d downTool %d vrTool %d mode %d rotLines %d moveCenter %d afterMenu %d zoomClick %d leftDown %d | event %@ | %@",
+          what, viewID, (int) currentTool, (int) mouseDownTool, (int) [vrView _tool], (int) vrView.renderingMode, rotateLines, moveCenter,
+          sekhmetAfterMenu, sekhmetZoomClick, sekhmetLeftDown, sekhmetFWEvent(), sekhmetFWCallers());
+}
+
+- (void) setWLWW:(float) wl :(float) ww
+{
+    float oldWL = curWL, oldWW = curWW;
+    [super setWLWW: wl : ww];
+    if( oldWW > 1 && curWW > 0)
+    {
+        float ratio = curWW > oldWW ? curWW / oldWW : oldWW / curWW;
+        if( ratio > 4 || fabsf( curWL - oldWL) > 1.5f * oldWW)
+            [self sekhmetFWLog: [NSString stringWithFormat: @"WL/WW jump %.0f/%.0f -> %.0f/%.0f", oldWL, oldWW, curWL, curWW]];
+    }
+}
+
 - (void) restoreCamera
 {
 	return [self restoreCameraAndCheckForFrame: YES];
@@ -567,7 +627,11 @@ unsigned int minimumStep;
                     {
                         ROI *r = [curRoiList objectAtIndex: i];
                         if( [r type] != t2DPoint)
+                        {
+                            BOOL sekhmetText = (r == [DCMView sekhmetTextEditingROI]); // SekhVet Paket GA: the plane moved, the text and its field go
                             [curRoiList removeObjectAtIndex: i];
+                            if( sekhmetText) [DCMView sekhmetTextEndEditing]; // after the removal: the editor holds the ROI, finds it gone, only closes
+                        }
                     }
                 }
             }
@@ -1570,6 +1634,7 @@ static BOOL sekhmetStaticCursor( void) { return [[NSUserDefaults standardUserDef
 
 - (void)scrollWheel:(NSEvent *)theEvent
 {
+	if( [DCMView sekhmetTextIsEditing]) [DCMView sekhmetTextEndEditing]; // SekhVet Paket GA: the field closes (the moving plane then takes the MPR text away, as in Horos)
 	if( [self sekhmetLupeRad: theEvent]) return; // SekhVet Paket CE: Rad bei sichtbarer Lupe = Lupenzoom
 	
 	[windowController addToUndoQueue:@"mprCamera"];
@@ -1695,8 +1760,15 @@ static BOOL sekhmetStaticCursor( void) { return [[NSUserDefaults standardUserDef
 	dontUseAutoLOD = NO;
 }
 
+- (void) otherMouseUp:(NSEvent *)theEvent
+{
+	sekhmetLeftDown = NO; // SekhVet 1.2 review: otherMouseDown runs through mouseDown and sets the flag, its up never reached mouseUp
+	[super otherMouseUp: theEvent];
+}
+
 - (void) mouseDown:(NSEvent *)theEvent
 {
+	sekhmetLeftDown = YES; // SekhVet Paket FW: this view got the mouseDown of the current gesture
 	sekhmetAfterMenu = NO; // SekhVet Paket DQ
 	
 	if( [[self window] firstResponder] != self)
@@ -1729,7 +1801,8 @@ static BOOL sekhmetStaticCursor( void) { return [[NSUserDefaults standardUserDef
 		
 		if( [self roiTool: mouseDownTool] && [self clickInROI: tempPt])
 		{
-			[[self windowController] roiGetInfo: self];
+			if( [self sekhmetTextDoubleClickOnROI: [self clickInROI: tempPt]] == NO) // SekhVet Paket GA: a text is edited on the image
+				[[self windowController] roiGetInfo: self];
 		}
 		else
 		{
@@ -1874,6 +1947,10 @@ static BOOL sekhmetStaticCursor( void) { return [[NSUserDefaults standardUserDef
 - (void) mouseUp:(NSEvent *)theEvent
 {
 	[self checkCursor];
+	// SekhVet Paket FW: a mouseUp whose mouseDown went elsewhere (other view, other MPR window, a menu) ran the tool with the
+	// start point and tool of an EARLIER click - WL/WW then jumped (0/0, all three planes black). Ignore it.
+	if( sekhmetLeftDown == NO && sekhmetAfterMenu == NO) { [self sekhmetFWLog: @"mouseUp without this view's mouseDown - ignored"]; return; }
+	sekhmetLeftDown = NO;
 	
 	if( sekhmetAfterMenu) { sekhmetAfterMenu = NO; return; } // SekhVet Paket DQ: the click that closed the menu, no tool action
 	
@@ -2011,6 +2088,9 @@ static BOOL sekhmetStaticCursor( void) { return [[NSUserDefaults standardUserDef
 
 - (void) mouseDragged:(NSEvent *)theEvent
 {
+	// SekhVet Paket FW: same for a drag without this view's mouseDown (test: one such drag set WL/WW 0/0 in all three
+	// planes). Ignored, not started as a click: with an ROI tool a made-up mouseDown would begin drawing.
+	if( sekhmetLeftDown == NO && sekhmetAfterMenu == NO && sekhmetZoomClick == NO) { [self sekhmetFWLog: @"mouseDragged without this view's mouseDown - ignored"]; return; }
 	if( sekhmetZoomClick) return; // SekhVet Paket BK
 	if( sekhmetAfterMenu) // SekhVet Paket DQ: the menu kept the mouseDown of this drag; start it here as a fresh click
 	{

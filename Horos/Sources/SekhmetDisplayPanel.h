@@ -16,6 +16,7 @@ extern NSString* const SekhmetMPRSyncWLWWKey; // SekhVet Paket EC: WL/WW follows
 extern NSString* const SekhmetMPRSyncLayoutKey; // SekhVet Paket EH: the view sizes (split dividers) follow between MPR windows
 extern NSString* const SekhmetMPRSyncSettingDidChangeNotification; // SekhVet Paket CS: MPR-Sync umgeschaltet (Toolbar-Knopf oder Panel) -> alle Anzeigen des Schalters folgen
 extern NSString* const SekhmetTile3DWindowsKey;
+extern NSString* const SekhmetSnapZones3DKey;       // SekhVet Paket FX: 0 off, 1 automatic (pause while Magnet & Co. run), 2 always; an old YES reads as 1
 extern NSString* const SekhmetAppearanceKey;        // SekhVet Paket N: 0 System, 1 Hell, 2 Dunkel
 extern NSString* const SekhmetIconSetKey;          // SekhVet Paket EO: Bilder der Werkzeugleisten, 0 Kleintier, 1 Pferd
 extern NSString* const SekhmetModalityColorsKey;    // SekhVet Paket N: BOOL
@@ -32,7 +33,7 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
     NSMutableArray *areaPopups;     // je Bildschirm
     NSMutableArray *rectFields;
     NSPopUpButton *annotationPopup;
-    NSButton *syncButton, *tileButton, *staticCursorButton, *zoomSyncButton, *magneticButton, *wlwwSyncButton, *layoutSyncButton; // layoutSyncButton: SekhVet Paket EH; // wlwwSyncButton: SekhVet Paket EC; // magneticButton: SekhVet Paket AH // zoomSyncButton: SekhVet Paket P
+    NSButton *syncButton, *tileButton, *staticCursorButton, *zoomSyncButton, *magneticButton, *wlwwSyncButton, *layoutSyncButton; NSPopUpButton *snapZonesPopup; NSTextField *snapStatusField; // snapZonesPopup/snapStatusField: SekhVet Paket FX; // layoutSyncButton: SekhVet Paket EH; // wlwwSyncButton: SekhVet Paket EC; // magneticButton: SekhVet Paket AH // zoomSyncButton: SekhVet Paket P
     NSTextField *centerZoneField, *lineZoneField;
     NSPopUpButton *appearancePopup, *fontPopup, *textColorPopup; // SekhVet Paket N
     NSPopUpButton *iconSetPopup; // SekhVet Paket EO
@@ -42,6 +43,7 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
     NSPopUpButton *lineThicknessPopup, *regionThicknessPopup, *arrowThicknessPopup; // SekhVet Paket CD
     NSButton *measureLoupeButton;                                                    // SekhVet Paket CD
     NSButton *navigatorButton;                                                       // SekhVet Paket DO: Messungen-Navigator
+    NSButton *cmdShiftButton;                                                        // SekhVet Paket FV: Cmd+Shift blendet Messwerte aus
     NSPopUpButton *loupeSizePopup;                                                   // SekhVet Paket CF
     NSTextField *overlayNextField, *overlayPrevField;                                // SekhVet Paket CJ
 }
@@ -72,6 +74,14 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
 #endif
 + (NSColor*) modalityColorForModality:(NSString*) modality;     // SekhVet Paket N: Zeilentoenung (alpha 0.22) oder nil
 
+@end
+
+// SekhVet Paket FX: snap zones for MPR/3D windows dragged to a screen edge (geometry in SekhmetEinrasten.h).
+// Vet Tools > Display, key SekhmetSnapZones3D: Off / Automatic (default; paused while Magnet, Rectangle, BetterSnapTool or Moom runs) / Always.
+@interface SekhmetEinrasten : NSObject
++ (void) start;                  // once at launch, from startWorkplaces
++ (NSString*) otherSnapApp;      // name of a running app that snaps windows itself, nil if none
++ (NSString*) statusText;        // "paused: Magnet is running" (Automatic) or a hint (Always), else empty
 @end
 
 // SekhVet Paket BB: Skalenstriche eines Reglers nach Bildzahl setzen; ab SEKHMET_SLIDER_MAX_TICKS

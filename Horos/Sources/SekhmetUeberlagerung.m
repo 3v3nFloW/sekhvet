@@ -3,12 +3,14 @@
  Teil des SekhVet-Forks von Horos, LGPL-3.0.
  ============================================================================*/
 
+#import "SekhmetSymbolFarben.h" // SekhVet Paket FV-3: Farbtupfer
 #import "SekhmetUeberlagerung.h"
 #import "SekhmetRestrictedUnarchiver.h" // SekhVet Paket DE: Archive nur mit erlaubten Klassen auspacken
 #import "SekhmetSequenz.h"
 #import "SekhmetWindowing.h"
 #import "SekhmetTesthaken.h"   // SekhVet Paket CS: the test methods at the end exist only with SEKHVET_TESTHAKEN
 #import "SekhmetLupe.h"
+#import "SekhmetToolbarMore.h"   // SekhVet Paket FU: test step with the picker under ▾ in the "More" strip
 #import "DCMView.h"
 #import "DCMPix.h"
 #import "ROI.h"
@@ -45,6 +47,11 @@ static char SekhmetZeileKey;
 static char SekhmetZeileCacheKey;   // SekhVet Paket CS: @[ signature, enhancement line or NSNull ] per ROI
 static unsigned svGeneration = 0;   // SekhVet Paket CS: counts successful staple: calls, part of the cache signature
 static char SekhmetBereitKey;   // SekhVet Paket CK: "Overlay" ist an, aber noch nichts gestapelt (SeriesInstanceUID der Serie im Fenster)
+static char SekhmetAuswahlPopoverKey;   // SekhVet Paket FE: the series picker (NSPopover) of a viewer, while it exists
+static char SekhmetAuswahlZielKey;      // SekhVet Paket FE: on a picker button — @[ series or series array, viewer ]
+static char SekhmetAuswahlViewerKey;    // SekhVet Paket FE: on the popover — @[ viewer, @(ausMPR) ] (retained until popoverDidClose:)
+static char SekhmetAuswahlAnkerKey;      // SekhVet Paket FU: on the popover — observer that closes it with the "More" strip it hangs on
+static char SekhmetVorMPRKey;           // SekhVet Paket FE: on the viewer — @(movie index of the 2D window when an MPR toolbar was set up)
 
 #pragma mark - Zustand je Viewer
 
@@ -718,8 +725,15 @@ static double svDeckung( NSDictionary *s, NSDictionary *bezug)
 }
 
 // Haengt EINE Serie als neuen Movie-Eintrag an den Viewer. Die Bezugsserie ist pixList[0].
+#if SEKHVET_TESTHAKEN
+static NSString *svTestAblehnenUID = nil;   // SekhVet Paket EU: the E2E test makes staple: refuse this series
+#endif
+
 + (BOOL) haengeAn:(DicomSeries*) s info:(NSDictionary*) info viewer:(ViewerController*) v stapel:(SekhmetStapel*) st meldung:(NSString**) meldung
 {
+#if SEKHVET_TESTHAKEN
+    if( svTestAblehnenUID && [svTestAblehnenUID isEqualToString: s.seriesInstanceUID ?: @""]) { *meldung = @"E2E: refused on purpose"; return NO; }
+#endif
     NSArray *ziel = [v pixList: 0];
     DCMPix *ref = ziel[ 0];
     NSMutableArray *qpix = [NSMutableArray array], *qbilder = [NSMutableArray array];
@@ -1032,7 +1046,7 @@ static BOOL svStapelbar( NSString *modalitaet)
     NSInteger cm = [v curMovieIndex], n = st.count;
     if( cm < 0 || cm >= n || [st->aus[ cm] boolValue] == NO) return;
     NSInteger z = cm;
-    for( NSInteger k = 0; k < n; k++)   // the reference series (0) is never deselected, so this ends on a visible one
+    for( NSInteger k = 0; k < n; k++)   // at least one series always stays visible (Paket FE: setzeSerie:/waehle:), so this ends on one
     {
         z = (z + st->richtung + n) % n;
         if( [st->aus[ z] boolValue] == NO) break;
@@ -1046,6 +1060,21 @@ static BOOL svStapelbar( NSString *modalitaet)
     NSMutableArray *a = [NSMutableArray array];
     for( NSNumber *m in st->reihenfolge) if( [st->aus[ m.intValue] boolValue] == NO) [a addObject: m];
     return a;
+}
+
+// SekhVet Paket FE: the loaded series of a stack as DicomSeries, in movie order
++ (NSMutableArray*) serienVon:(SekhmetStapel*) st viewer:(ViewerController*) v
+{
+    NSMutableArray *a = [NSMutableArray array];
+    for( NSString *uid in st->serienUIDs) { DicomSeries *s = [self serieMitUID: uid viewer: v]; if( s) [a addObject: s]; }
+    return a;
+}
+
+// SekhVet Paket FE: the base series (0) can be hidden too, so "back to a visible series" is no longer "back to 0"
++ (NSInteger) ersteSichtbare:(SekhmetStapel*) st
+{
+    NSArray *s = [self sichtbar: st];
+    return s.count ? [s[ 0] integerValue] : 0;
 }
 
 + (NSInteger) nachbarVon:(NSInteger) aktuell schritt:(int) schritt stapel:(SekhmetStapel*) st
@@ -1102,6 +1131,10 @@ static BOOL svStapelbar( NSString *modalitaet)
     MPRController *mpr = [self mprFuer: v];
     if( mpr == nil || [mpr windowWillClose]) return NO;
     void (^danach)(void) = [[aktion copy] autorelease];
+    // SekhVet Paket FE: the picker closes with the MPR (or when the reopened MPR becomes key) — open it again afterwards
+    NSArray *auswahlZiel = objc_getAssociatedObject( [self auswahlVon: v], &SekhmetAuswahlViewerKey);
+    BOOL auswahlWieder = [[self auswahlVon: v] isShown];
+    BOOL auswahlAusMPR = auswahlZiel.count == 2 && [auswahlZiel[ 1] boolValue];
     dispatch_async( dispatch_get_main_queue(), ^{
         MPRController *m = [self mprFuer: v];
         if( m == nil || [v windowWillClose]) return;
@@ -1113,6 +1146,8 @@ static BOOL svStapelbar( NSString *modalitaet)
             {
                 danach();
                 [self oeffneMPRWieder: v zustand: z];
+                if( auswahlWieder)   // after oeffneMPRWieder: (0.8 s) has put the MPR in place and made it key
+                    dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t) (1.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self oeffneAuswahlWieder: v ausMPR: auswahlAusMPR]; });
             }
             [z release];
         });
@@ -1230,20 +1265,57 @@ static BOOL svStapelbar( NSString *modalitaet)
 // SekhVet Paket CK (Nutzerwunsch 30.09.2026: "unpraktisch, wenn man jedes Mal gefragt wird"): keine Rueckfrage mehr.
 // Der Knopf "Overlay" entscheidet: aus = Horos zeigt die gezogene Serie wie immer, an (gestapelt oder bereit) =
 // die Serie kommt in den Stapel. Eine Serie, die schon im Stapel liegt, wird nur angezeigt.
-// Rueckgabe: 0 Horos zeigt die Serie, 1 ueberlagern, 2 Stapelserie anzeigen.
+// SekhVet Paket EU (Nutzerwunsch 11.11.2026: "Overlay-Fenster komplett schliessen, um eine andere Serie laden zu
+// koennen"): passt die gezogene Serie nicht in den Stapel (andere Untersuchung/Modalitaet, < 10 Bilder, Stapel voll,
+// oder staple: lehnt sie ab), endet das Overlay sauber und das Fenster zeigt die neue Serie — statt einer Meldung.
+// Rueckgabe: 0 Horos zeigt die Serie, 1 ueberlagern, 2 Stapelserie anzeigen, 3 Overlay beenden + Serie zeigen.
 + (int) handwegEntscheidFuerSerie:(DicomSeries*) s viewer:(ViewerController*) v
 {
     if( s == nil || v == nil || [v is2DViewer] == NO) return 0;
     SekhmetStapel *st = [self stapelVon: v];
     if( st && [st->serienUIDs containsObject: s.seriesInstanceUID ?: @""]) return 2;
     if( st == nil && [self istBereit: v] == NO) return 0;
+    int passtNicht = st ? 3 : 0;
     DicomSeries *aktuell = [v currentSeries];
-    if( aktuell == nil || s == aktuell) return 0;
-    if( [[s valueForKey: @"study"] isEqual: [aktuell valueForKey: @"study"]] == NO) return 0;
+    if( aktuell == nil || s == aktuell) return passtNicht;
+    if( [[s valueForKey: @"study"] isEqual: [aktuell valueForKey: @"study"]] == NO) return passtNicht;
     NSString *mod = [s.modality uppercaseString];
-    if( ([mod isEqualToString: @"CT"] || [mod isEqualToString: @"MR"]) == NO || [mod isEqualToString: [aktuell.modality uppercaseString]] == NO) return 0;
-    if( [[s valueForKey: @"images"] count] < 10 || [[aktuell valueForKey: @"images"] count] < 10) return 0;
+    if( ([mod isEqualToString: @"CT"] || [mod isEqualToString: @"MR"]) == NO || [mod isEqualToString: [aktuell.modality uppercaseString]] == NO) return passtNicht;
+    if( [[s valueForKey: @"images"] count] < 10 || [[aktuell valueForKey: @"images"] count] < 10) return passtNicht;
+    if( st && st.count >= SEKHMET_STAPEL_MAX) return 3;
     return 1;
+}
+
+// SekhVet Paket EU: Overlay beenden und die Serie wie Horos im selben Fenster zeigen. Die Messungen bleiben an der
+// Bezugsserie gespeichert (beende: vor dem Laden). 3D-Fenster dieses Viewers halten die Stapel-Volumen und Horos
+// tauscht die Daten bei offenem 3D-Fenster ohnehin nicht (Piepton) — sie werden zuerst geschlossen, der Rest laeuft
+// einen Moment spaeter (wie mitMPRNeuaufbau:, Falle 3 der Karte: Schliessen und Weiterarbeiten nicht im selben Zyklus).
++ (void) ersetzeStapel:(ViewerController*) v durchSerie:(DicomSeries*) s
+{
+    if( v == nil || s == nil || [v windowWillClose]) return;
+    if( [self stapelVon: v] == nil) { [v loadSelectedSeries: s rightClick: NO]; return; }
+    BOOL geschlossen = NO;
+    for( NSWindow *w in [[[NSApp windows] copy] autorelease])
+    {
+        id wc = [w windowController];
+        if( [wc isKindOfClass: [Window3DController class]] && ([w isVisible] || [w isMiniaturized]) && [(Window3DController*) wc viewer] == v)
+        {
+            [w close];
+            geschlossen = YES;
+        }
+    }
+    void (^weiter)(void) = ^{
+        if( [v windowWillClose]) return;
+        if( [self dreiDFensterOffenFuer: v]) { NSLog( @"SekhVet Overlay: a 3D window of this viewer stayed open, series not replaced"); return; }
+        [self beende: v];
+        if( [self stapelVon: v]) { NSLog( @"SekhVet Overlay: overlay not ended, series not replaced"); return; }
+        [self setzeBereit: NO viewer: v];
+        NSLog( @"SekhVet Overlay: ended for a series that does not fit, showing %@", s.name);
+        [v loadSelectedSeries: s rightClick: NO];
+        [self aktualisiereToolbar: v];
+    };
+    if( geschlossen) dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t) (0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), weiter);
+    else weiter();
 }
 
 + (BOOL) handwegFuerSerie:(DicomSeries*) s viewer:(ViewerController*) v
@@ -1252,6 +1324,30 @@ static BOOL svStapelbar( NSString *modalitaet)
     // Erst nach dem Drop arbeiten: waehrend performDragOperation laeuft noch die Drag-Sitzung.
     [self performSelector: @selector(fuehreHandwegAus:) withObject: @[ s, v] afterDelay: 0];
     return YES;
+}
+
+// SekhVet Paket EU: add the dropped series; if staple: refuses it while an overlay runs (other frame of reference,
+// grid, memory ...), the overlay is replaced by the series instead of a message. A refusal because another 3D window
+// (VR ...) is open keeps the message - that window is not closed for a series that would fit.
++ (void) stapleOderErsetze:(DicomSeries*) s viewer:(ViewerController*) v mprZustand:(NSDictionary*) z
+{
+    NSString *m = nil;
+    BOOL warGestapelt = [self istGestapelt: v];
+    BOOL ok = [self staple: @[ s] inViewer: v meldung: &m];
+    if( ok) [self setzeBereit: NO viewer: v];
+    // staple: on a running overlay reports a refused series as YES + message ("1 refused") - what counts is whether it is in now
+    SekhmetStapel *nach = [self stapelVon: v];
+    BOOL drin = nach && [nach->serienUIDs containsObject: s.seriesInstanceUID ?: @""];
+    if( drin == NO && warGestapelt && nach && [self dreiDFensterOffenFuer: v] == NO)
+    {
+        NSLog( @"SekhVet Overlay: series not overlaid (%@), replacing", m ?: @"");
+        [self ersetzeStapel: v durchSerie: s];
+        return;
+    }
+    if( z) [self oeffneMPRWieder: v zustand: z];
+    if( ok == NO || m.length)
+        NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m ?: @"");
+    [self aktualisiereToolbar: v];
 }
 
 + (void) fuehreHandwegAus:(NSArray*) args
@@ -1267,13 +1363,23 @@ static BOOL svStapelbar( NSString *modalitaet)
     }
     else if( entscheid == 1)
     {
-        NSString *m = nil;
-        BOOL ok = [self staple: @[ s] inViewer: v meldung: &m];
-        if( ok) [self setzeBereit: NO viewer: v];
-        if( ok == NO || m.length)
-            NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m ?: @"");
-        [self aktualisiereToolbar: v];
+        // SekhVet Paket EU: with an open MPR staple: would close and reopen it by itself and report a refusal only
+        // afterwards, as a message. The drop path closes it here, stacks, and on a refusal replaces the overlay
+        // (the MPR stays closed, as for every replacement); on success the MPR reopens where it was (Paket DA).
+        MPRController *mpr = [self istGestapelt: v] ? [self mprFuer: v] : nil;
+        if( mpr && [mpr windowWillClose] == NO)
+        {
+            NSDictionary *z = [[self zustandVon: mpr] retain];
+            [[mpr window] close];
+            dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t) (0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if( [v windowWillClose] == NO) [self stapleOderErsetze: s viewer: v mprZustand: z];
+                [z release];
+            });
+            return;
+        }
+        [self stapleOderErsetze: s viewer: v mprZustand: nil];
     }
+    else if( entscheid == 3) [self ersetzeStapel: v durchSerie: s];   // SekhVet Paket EU
 }
 
 #pragma mark Enhancement-Zeile
@@ -1448,19 +1554,19 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     if( bild == nil)
     {
         bild = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL( NSRect rect) {
-            [[NSColor blackColor] set];
-            for( int k = 0; k < 3; k++)
+            for( int k = 0; k < 3; k++)   // SekhVet Paket FV-3: die oberste Ebene blau
             {
                 NSRect q = NSMakeRect( 4 + k * 5, 14 - k * 5, 15, 15);
                 NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: q xRadius: 2 yRadius: 2];
-                [[NSColor colorWithCalibratedWhite: 0 alpha: 0.18 + 0.2 * k] setFill];
+                NSColor *c = k == 2 ? SekhmetSymbolBlau() : SekhmetSymbolGrau();
+                [[c colorWithAlphaComponent: 0.18 + 0.2 * k] setFill];
                 [p fill];
+                [c set];
                 [p setLineWidth: 1.5];
                 [p stroke];
             }
             return YES;
         }] retain];
-        [bild setTemplate: YES];
     }
     return bild;
 }
@@ -1476,6 +1582,12 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     [seg setAction: @selector(segmentGeklickt:)];
     [item setView: seg];
     [self fuelle: seg item: item viewer: v];
+    if( [self stapelVon: v])   // SekhVet Paket FE: a new MPR of a stack with a hidden base series
+    {
+        objc_setAssociatedObject( v, &SekhmetVorMPRKey, @( [v curMovieIndex]), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(mprVerlasseVersteckte:) object: v];
+        [self performSelector: @selector(mprVerlasseVersteckte:) withObject: v afterDelay: 1.2];
+    }
 }
 
 + (void) fuelle:(NSSegmentedControl*) seg item:(NSToolbarItem*) item viewer:(ViewerController*) v
@@ -1564,7 +1676,8 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
 // Nutzerwunsch 30.09.2026: "nicht alle Serien durchschalten, sondern nur Weichteil nativ und KM und EINE Knochen, oder nur
 // zwei davon" -> Segment "▾" mit Haken je Serie. Abwaehlen nimmt die Serie aus Chips und Durchschalten (sie bleibt
 // geladen, die Enhancement-Zeile rechnet weiter mit ihr); beim CT merkt sich SekhVet den abgewaehlten Rang und laedt
-// ihn beim naechsten Klick auf "Overlay" gar nicht erst. Die Bezugsserie bleibt immer.
+// ihn beim naechsten Klick auf "Overlay" gar nicht erst. Seit Paket FE laesst sich auch die Bezugsserie ausblenden
+// (sie bleibt Movie-Eintrag 0: Gitter + Speicherort der Messungen); eine Serie bleibt immer sichtbar.
 + (NSArray*) kandidatenFuerViewer:(ViewerController*) v
 {
     DicomSeries *aktuell = [v currentSeries];
@@ -1607,33 +1720,43 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
 
 + (BOOL) setzeSerie:(DicomSeries*) s an:(BOOL) an viewer:(ViewerController*) v meldung:(NSString**) meldung
 {
+    NSString *dummy = nil;
+    if( meldung == NULL) meldung = &dummy;
     SekhmetStapel *st = [self stapelVon: v];
     if( st == nil || s == nil) return NO;
     NSUInteger m = [st->serienUIDs indexOfObject: s.seriesInstanceUID ?: @""];
-    if( m == 0) return NO;                                   // die Bezugsserie bleibt
     NSString *basisUID = [[st->serienUIDs[ 0] retain] autorelease];   // SekhVet Paket DW: st is gone after a rebuild in waehle:
+    if( m == 0 && sekhvetTesthaken( "SEKHVET_FE_KNOCKOUT")) return NO;   // test: the old rule "the base series always stays"
     if( m != NSNotFound)
     {
+        // SekhVet Paket FE (13.11.2026, owner: "could not deselect the bone series"): the base series can be hidden too.
+        // It stays movie entry 0 — its grid applies to all series and the measurements are saved with it — it only
+        // leaves the chips and the switching. The last visible series stays.
+        if( an == NO && [st->aus[ m] boolValue] == NO && [self sichtbar: st].count <= 1)
+        {
+            *meldung = NSLocalizedString( @"At least one series stays visible in the overlay. To end the overlay, click ✕.", nil);
+            return NO;
+        }
         st->aus[ m] = @( an == NO);
-        MPRController *mpr = [self mprFuer: v];
-        NSInteger sichtbarJetzt = mpr ? mpr.curMovieIndex : [v curMovieIndex];
-        if( an == NO && sichtbarJetzt == (NSInteger) m) [self zeigeSerie: 0 viewer: v];   // die abgewaehlte lag gerade im Fenster
+        [self verlasseVersteckte: v];   // the deselected one lay in the window
     }
     else if( an)
     {
         // SekhVet Paket DW: deselected series stay loaded and used up the four places — a fifth one was refused with
         // "at most four series" although only two chips were visible. waehle: rebuilds the stack when it is full.
+        // Paket FE: the base series is in the list only while it is visible — waehle: hides what is not listed.
         NSMutableArray *w = [NSMutableArray array];
         for( NSNumber *k in [self sichtbar: st])
         {
-            DicomSeries *x = k.intValue > 0 ? [self serieMitUID: st->serienUIDs[ k.intValue] viewer: v] : nil;
+            DicomSeries *x = [self serieMitUID: st->serienUIDs[ k.intValue] viewer: v];
             if( x) [w addObject: x];
         }
         [w addObject: s];
         if( [self waehle: w viewer: v meldung: meldung] == NO) return NO;
     }
     else return NO;
-    NSNumber *rang = [self merkbarerRang: s];
+    // Paket FE: hiding the base series is not remembered — it is whichever series the overlay was started on
+    NSNumber *rang = m == 0 ? nil : [self merkbarerRang: s];
     // SekhVet Paket DW: a series that covers only part of the base series says nothing about its kind in general —
     // switching off the short "WT KM" of the Canon test case would have hidden the soft-tissue contrast series of every later study
     DicomSeries *basis = [self serieMitUID: basisUID viewer: v];
@@ -1651,19 +1774,51 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     return YES;
 }
 
-// SekhVet Paket CS: series and viewer travel with the menu item (representedObject = @[ series, viewer ]). Before,
-// the viewer sat in a static that was only set while popUpMenuPositioningItem: ran — that relied on AppKit sending
-// the action before the call returns.
-+ (void) auswahlGeklickt:(NSMenuItem*) item
+// SekhVet Paket FE: after a change of the selection — one series always stays visible, and a hidden series that lies in
+// the window (2D, or the MPR that switches with it) is left for the first visible one.
++ (void) verlasseVersteckte:(ViewerController*) v
 {
-    NSArray *ziel = [item representedObject];
-    if( [ziel isKindOfClass: [NSArray class]] == NO || ziel.count != 2) return;
-    DicomSeries *s = ziel[ 0];
-    ViewerController *v = ziel[ 1];
     if( [v windowWillClose]) return;
-    NSString *m = nil;
-    [self setzeSerie: s an: [item state] != NSControlStateValueOn viewer: v meldung: &m];
-    if( m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m);
+    SekhmetStapel *st = [self stapelVon: v];
+    if( st == nil) return;
+    if( [self sichtbar: st].count == 0) st->aus[ 0] = @NO;
+    MPRController *mpr = [self mprFuer: v];
+    NSInteger jetzt = (mpr && mpr.maxMovieIndex + 1 == (int) st.count) ? mpr.curMovieIndex : [v curMovieIndex];
+    if( jetzt >= 0 && jetzt < (NSInteger) st.count && [st->aus[ jetzt] boolValue]) [self zeigeSerie: [self ersteSichtbare: st] viewer: v];
+}
+
+// SekhVet Paket FE: a rebuild (beende: + staple:) starts with every series visible — hide the base series again if it was hidden
++ (void) versteckeBasis:(BOOL) verstecken viewer:(ViewerController*) v
+{
+    SekhmetStapel *st = [self stapelVon: v];
+    if( st == nil || verstecken == NO || st.count < 2) return;
+    st->aus[ 0] = @YES;
+    [self verlasseVersteckte: v];
+    [self aktualisiereToolbar: v];
+}
+
+// SekhVet Paket FE: an MPR opens on movie entry 0 — if that is the hidden base series, move on once the MPR has settled
+// (its hanging protocol runs 0.5 s after opening, oeffneMPRWieder: switches back after 0.8 s): to the series of the 2D
+// window if that one is visible, else to the first visible one. Called 1.2 s after the MPR toolbar is set up.
++ (void) mprVerlasseVersteckte:(ViewerController*) v
+{
+    if( [v windowWillClose]) return;
+    SekhmetStapel *st = [self stapelVon: v];
+    MPRController *mpr = [self mprFuer: v];
+    if( st == nil || mpr == nil || [mpr windowWillClose] || mpr.maxMovieIndex + 1 != (int) st.count) return;
+    int cm = mpr.curMovieIndex;
+    if( cm < 0 || cm >= (int) st.count || [st->aus[ cm] boolValue] == NO) return;
+    // opening the MPR puts the 2D window on entry 0 as well, and verlasseAbgewaehlte: moves it on from there —
+    // so the series that lay in the 2D window before the MPR opened comes first
+    NSInteger ziel = [objc_getAssociatedObject( v, &SekhmetVorMPRKey) integerValue];
+    if( ziel <= 0 || ziel >= (NSInteger) st.count || [st->aus[ ziel] boolValue]) ziel = [v curMovieIndex];
+    if( ziel < 0 || ziel >= (NSInteger) st.count || [st->aus[ ziel] boolValue]) ziel = [self ersteSichtbare: st];
+    if( ziel == cm) return;
+    // zeige:imMPR: stores the MPR's window for the entry it leaves — here that is the 2D window the new MPR came up with,
+    // not one the user chose for the hidden series: keep the series' own window
+    id fensterVorher = [[st->fenster[ cm] retain] autorelease];
+    [self zeige: ziel imMPR: mpr viewer: v stapel: st];
+    if( cm < (int) st->fenster.count) st->fenster[ cm] = fensterVorher;
 }
 
 // SekhVet Paket DW
@@ -1674,8 +1829,8 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
 }
 
 // SekhVet Paket DW: end the overlay and stack again with these series; the base series stays the base. An open MPR
-// is closed and reopened (Paket DA).
-+ (BOOL) baueNeu:(NSArray*) serien viewer:(ViewerController*) v meldung:(NSString**) meldung
+// is closed and reopened (Paket DA). Paket FE: a hidden base series stays hidden.
++ (BOOL) baueNeu:(NSArray*) serien basisAus:(BOOL) basisAus viewer:(ViewerController*) v meldung:(NSString**) meldung
 {
     NSArray *liste = [[serien copy] autorelease];
     if( [self dreiDFensterOffenFuer: v])
@@ -1683,7 +1838,9 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
         BOOL geplant = [self mitMPRNeuaufbau: v aktion: ^{
             [self beende: v];
             NSString *m = nil;
-            if( [self staple: liste inViewer: v meldung: &m] == NO || m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m ?: @"");
+            BOOL ok = [self staple: liste inViewer: v meldung: &m];
+            if( ok) [self versteckeBasis: basisAus viewer: v];
+            if( ok == NO || m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m ?: @"");
             [self aktualisiereToolbar: v];
         }];
         if( geplant) return YES;
@@ -1692,11 +1849,14 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     }
     NSLog( @"SekhVet Overlay: stack full, rebuilt with %lu series", (unsigned long) liste.count + 1);
     [self beende: v];
-    return [self staple: liste inViewer: v meldung: meldung];
+    BOOL ok = [self staple: liste inViewer: v meldung: meldung];
+    if( ok) [self versteckeBasis: basisAus viewer: v];
+    return ok;
 }
 
-// SekhVet Paket DW: show exactly these series (plus the base series, which always stays). Loaded series are switched
-// on/off; missing ones are loaded; if they do not fit beside the loaded ones, the stack is rebuilt.
+// SekhVet Paket DW: show exactly these series. Loaded series are switched on/off; missing ones are loaded; if they do
+// not fit beside the loaded ones, the stack is rebuilt. Paket FE: the base series is shown only if it is listed; it
+// stays loaded (and takes one of the four places) either way. An empty list shows the base series alone.
 + (BOOL) waehle:(NSArray*) serien viewer:(ViewerController*) v meldung:(NSString**) meldung
 {
     NSString *dummy = nil;
@@ -1704,51 +1864,95 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     SekhmetStapel *st = [self stapelVon: v];
     if( st == nil) return NO;
     NSString *basis = st->serienUIDs[ 0];
-    NSMutableSet *w = [NSMutableSet setWithObject: basis];
+    NSMutableSet *w = [NSMutableSet set];
     NSMutableArray *fehlend = [NSMutableArray array], *ohneBasis = [NSMutableArray array];
     for( DicomSeries *s in serien)
     {
         NSString *uid = s.seriesInstanceUID ?: @"";
-        if( [w containsObject: uid]) continue;
+        if( uid.length == 0 || [w containsObject: uid]) continue;
         [w addObject: uid];
+        if( [uid isEqualToString: basis]) continue;
         [ohneBasis addObject: s];
         if( [st->serienUIDs containsObject: uid] == NO) [fehlend addObject: s];
     }
-    if( w.count > SEKHMET_STAPEL_MAX)
+    BOOL basisAus = w.count > 0 && [w containsObject: basis] == NO;
+    if( w.count + (basisAus ? 1 : 0) > SEKHMET_STAPEL_MAX)
     {
-        *meldung = NSLocalizedString( @"An overlay holds at most four series. Deselect one first.", nil);
+        *meldung = basisAus ? [NSString stringWithFormat: NSLocalizedString( @"An overlay holds at most four series, and the base series (%@) stays loaded while it is hidden. Deselect one first.", nil), st->namen[ 0]]
+                            : NSLocalizedString( @"An overlay holds at most four series. Deselect one first.", nil);
         return NO;
     }
-    if( st.count + fehlend.count > SEKHMET_STAPEL_MAX) return [self baueNeu: ohneBasis viewer: v meldung: meldung];
-    for( NSUInteger m = 1; m < st.count; m++) st->aus[ m] = @( [w containsObject: st->serienUIDs[ m]] == NO);
-    MPRController *mpr = [self mprFuer: v];
-    NSInteger sichtbarJetzt = mpr ? mpr.curMovieIndex : [v curMovieIndex];
-    if( sichtbarJetzt > 0 && sichtbarJetzt < (NSInteger) st.count && [st->aus[ sichtbarJetzt] boolValue]) [self zeigeSerie: 0 viewer: v];
-    if( fehlend.count && [self staple: fehlend inViewer: v meldung: meldung] == NO) return NO;
-    [self aktualisiereToolbar: v];
-    [[v imageView] setNeedsDisplay: YES];
-    return YES;
+    if( st.count + fehlend.count > SEKHMET_STAPEL_MAX) return [self baueNeu: ohneBasis basisAus: basisAus viewer: v meldung: meldung];
+    if( fehlend.count && [self dreiDFensterOffenFuer: v])
+    {
+        // Paket FE: with an open MPR staple: stacks later (MPR closed, stacked, reopened) — set the selection only then;
+        // before, the base series came back at once because none of the listed series was there yet
+        NSArray *spaeter = [[fehlend copy] autorelease];
+        NSSet *wSpaeter = [[w copy] autorelease];
+        BOOL geplant = [self mitMPRNeuaufbau: v aktion: ^{
+            NSString *m = nil;
+            BOOL ok = [self staple: spaeter inViewer: v meldung: &m];
+            [self setzeSichtbar: wSpaeter basisAus: basisAus viewer: v];
+            if( ok == NO || m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m ?: @"");
+        }];
+        if( geplant) return YES;
+        *meldung = NSLocalizedString( @"Close the 3D windows (MPR, VR …) of this series first, then change the overlay.", nil);
+        return NO;
+    }
+    BOOL ok = YES;
+    if( fehlend.count) ok = [self staple: fehlend inViewer: v meldung: meldung];
+    [self setzeSichtbar: w basisAus: basisAus viewer: v];
+    return ok;
 }
 
-+ (void) gruppeGeklickt:(NSMenuItem*) item
-{
-    NSArray *ziel = [item representedObject];
-    if( [ziel isKindOfClass: [NSArray class]] == NO || ziel.count != 2) return;
-    ViewerController *v = ziel[ 1];
-    if( [v windowWillClose]) return;
-    NSString *m = nil;
-    [self waehle: ziel[ 0] viewer: v meldung: &m];
-    if( m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m);
-}
-
-// SekhVet Paket DW (08.10.2026, Eigentuemer: "Nativ und die beiden KM-Serien im Weichteilfenster — schaffe es nicht
-// auszuwaehlen"): the menu is grouped by kernel (soft tissue, bone, lung) and starts with one line per group that
-// shows exactly that group in one click (native + contrast phases, one series per phase, only series that cover
-// at least half of the base series). Each line says which series is the base and how much of it a series covers.
-+ (void) zeigeAuswahlMenu:(ViewerController*) v
+// SekhVet Paket FE: exactly the series in w (UIDs) visible, the base series as basisAus says; at least one stays
++ (void) setzeSichtbar:(NSSet*) w basisAus:(BOOL) basisAus viewer:(ViewerController*) v
 {
     SekhmetStapel *st = [self stapelVon: v];
     if( st == nil) return;
+    for( NSUInteger m = 0; m < st.count; m++) st->aus[ m] = @( m == 0 ? basisAus : [w containsObject: st->serienUIDs[ m]] == NO);
+    [self verlasseVersteckte: v];   // also keeps one series visible if none of the new ones came in
+    [self aktualisiereToolbar: v];
+    [[v imageView] setNeedsDisplay: YES];
+}
+
+#pragma mark Auswahlfenster (Paket FE)
+
+// SekhVet Paket FE (13.11.2026, owner: "the window should not disappear when you press something, above all when you
+// want to tick and untick several series"): the picker behind "▾" is a popover with checkboxes instead of a menu (an
+// NSMenu closes on every click). It stays open until a click outside it. After every change it is rebuilt from the
+// stack (a rebuild in waehle: replaces the stack object) one run-loop turn later, so that the clicked button is not
+// freed inside its own action. Layout as the DW menu: one button per kernel group that shows exactly that group, then
+// the groups Soft tissue / Bone / Lung with a checkbox per series.
+
++ (NSPopover*) auswahlVon:(ViewerController*) v
+{
+    return v ? objc_getAssociatedObject( v, &SekhmetAuswahlPopoverKey) : nil;
+}
+
++ (void) planeAuswahlNeu:(ViewerController*) v
+{
+    if( [[self auswahlVon: v] isShown] == NO) return;
+    [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(auswahlNeu:) object: v];
+    [self performSelector: @selector(auswahlNeu:) withObject: v afterDelay: 0 inModes: @[ NSRunLoopCommonModes]];
+}
+
++ (void) auswahlNeu:(ViewerController*) v
+{
+    NSPopover *pop = [self auswahlVon: v];
+    if( [pop isShown]) [self fuelleAuswahl: pop viewer: v];
+}
+
++ (NSButton*) auswahlKnopf:(NSButton*) b ziel:(id) objekt viewer:(ViewerController*) v
+{
+    objc_setAssociatedObject( b, &SekhmetAuswahlZielKey, @[ objekt, v], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return b;
+}
+
++ (void) fuelleAuswahl:(NSPopover*) pop viewer:(ViewerController*) v
+{
+    SekhmetStapel *st = [self stapelVon: v];
+    if( st == nil || [v windowWillClose]) { [pop close]; return; }
     BOOL mr = [st->modalitaet isEqualToString: @"MR"];
     DicomSeries *basisSerie = [self serieMitUID: st->serienUIDs[ 0] viewer: v];
     NSDictionary *basis = basisSerie ? [self infoFuerSerie: basisSerie] : nil;
@@ -1766,9 +1970,14 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     };
     NSArray *gruppenNamen = @[ NSLocalizedString( @"Soft tissue", @"overlay menu: kernel group"), NSLocalizedString( @"Bone", @"overlay menu: kernel group"), NSLocalizedString( @"Lung", @"overlay menu: kernel group")];
 
-    NSMenu *menu = [[[NSMenu alloc] initWithTitle: @""] autorelease];
-    [menu setAutoenablesItems: NO];
-    NSDictionary *kopfAttr = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize: 11], NSForegroundColorAttributeName: [NSColor secondaryLabelColor]};
+    NSMutableArray *zeilen = [NSMutableArray array];
+    NSMutableArray *trenner = [NSMutableArray array];
+    NSBox *(^linie)( void) = ^NSBox*( void) {
+        NSBox *b = [[[NSBox alloc] initWithFrame: NSMakeRect( 0, 0, 100, 1)] autorelease];
+        [b setBoxType: NSBoxSeparator];
+        [trenner addObject: b];
+        return b;
+    };
     if( mr == NO)
     {
         BOOL vorwahl = NO;
@@ -1792,13 +2001,15 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
             }
             if( serien.count < 2) continue;
             NSString *titel = [NSString stringWithFormat: @"%@: %@", gruppenNamen[ g], [namen componentsJoinedByString: @" · "]];
-            NSMenuItem *it = [menu addItemWithTitle: titel action: @selector(gruppeGeklickt:) keyEquivalent: @""];
-            [it setTarget: self];
-            [it setRepresentedObject: @[ serien, v]];
-            [it setToolTip: NSLocalizedString( @"Show exactly these series (the base series always stays)", nil)];
+            NSButton *b = [self auswahlKnopf: [NSButton buttonWithTitle: titel target: self action: @selector(gruppeKnopf:)] ziel: serien viewer: v];
+            [b setBezelStyle: NSBezelStyleRounded];
+            [b setControlSize: NSControlSizeSmall];
+            [b setFont: [NSFont systemFontOfSize: 11]];
+            [b setToolTip: NSLocalizedString( @"Show exactly these series (the base series is hidden if it is not among them)", nil)];
+            [zeilen addObject: b];
             vorwahl = YES;
         }
-        if( vorwahl) [menu addItem: [NSMenuItem separatorItem]];
+        if( vorwahl) [zeilen addObject: linie()];
     }
     int letzteGruppe = -1;
     for( NSDictionary *i in infos)
@@ -1806,10 +2017,11 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
         int g = mr ? 0 : svRang( i) / 10;
         if( mr == NO && g != letzteGruppe)
         {
-            if( letzteGruppe >= 0) [menu addItem: [NSMenuItem separatorItem]];
-            NSMenuItem *kopf = [menu addItemWithTitle: @"" action: nil keyEquivalent: @""];
-            [kopf setAttributedTitle: [[[NSAttributedString alloc] initWithString: gruppenNamen[ MIN( g, 2)] attributes: kopfAttr] autorelease]];
-            [kopf setEnabled: NO];
+            if( letzteGruppe >= 0) [zeilen addObject: linie()];
+            NSTextField *kopf = [NSTextField labelWithString: gruppenNamen[ MIN( g, 2)]];
+            [kopf setFont: [NSFont boldSystemFontOfSize: 11]];
+            [kopf setTextColor: [NSColor secondaryLabelColor]];
+            [zeilen addObject: kopf];
             letzteGruppe = g;
         }
         DicomSeries *s = i[ @"series"];
@@ -1818,15 +2030,159 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
         if( m == 0) [titel appendString: NSLocalizedString( @"  (base series)", @"overlay menu: the series the overlay was built on")];
         double d = basis ? svDeckung( i, basis) : -1;
         if( m != 0 && d >= 0 && d < 0.95) [titel appendFormat: NSLocalizedString( @"  · covers %.0f %%", @"overlay menu: share of the base series' slice range"), 100 * d];
-        NSMenuItem *it = [menu addItemWithTitle: titel action: @selector(auswahlGeklickt:) keyEquivalent: @""];
-        [it setTarget: self];
-        [it setRepresentedObject: @[ s, v]];
-        [it setState: (m != NSNotFound && [st->aus[ m] boolValue] == NO) ? NSControlStateValueOn : NSControlStateValueOff];
-        [it setEnabled: m != 0];
-        if( mr == NO) [it setIndentationLevel: 1];
-        if( m == 0) [it setToolTip: NSLocalizedString( @"The overlay was built on this series; it always stays. To build it on another series, end the overlay, show that series and click Overlay again.", nil)];
+        NSButton *cb = [self auswahlKnopf: [NSButton checkboxWithTitle: titel target: self action: @selector(serienKnopf:)] ziel: s viewer: v];
+        [cb setFont: [NSFont systemFontOfSize: 12]];
+        [cb setState: (m != NSNotFound && [st->aus[ m] boolValue] == NO) ? NSControlStateValueOn : NSControlStateValueOff];
+        if( m == 0) [cb setToolTip: NSLocalizedString( @"The overlay was built on this series: its grid applies to all series and the measurements are saved with it. Unticked, it is only hidden — it stays loaded and keeps one of the four places.", nil)];
+        NSStackView *eingerueckt = [NSStackView stackViewWithViews: @[ cb]];
+        [eingerueckt setEdgeInsets: NSEdgeInsetsMake( 0, mr ? 0 : 12, 0, 0)];
+        [zeilen addObject: eingerueckt];
     }
-    [menu popUpMenuPositioningItem: nil atLocation: [NSEvent mouseLocation] inView: nil];
+    [zeilen addObject: linie()];
+    NSTextField *fuss = [NSTextField labelWithString: NSLocalizedString( @"Changes apply at once. Click outside to close.", nil)];
+    [fuss setFont: [NSFont systemFontOfSize: 10]];
+    [fuss setTextColor: [NSColor tertiaryLabelColor]];
+    [zeilen addObject: fuss];
+
+    NSStackView *liste = [NSStackView stackViewWithViews: zeilen];
+    [liste setOrientation: NSUserInterfaceLayoutOrientationVertical];
+    [liste setAlignment: NSLayoutAttributeLeading];
+    [liste setSpacing: 5];
+    [liste setEdgeInsets: NSEdgeInsetsMake( 10, 12, 10, 14)];
+    [liste setTranslatesAutoresizingMaskIntoConstraints: NO];
+    for( NSBox *b in trenner) [[b.widthAnchor constraintEqualToAnchor: liste.widthAnchor constant: -26] setActive: YES];
+
+    NSView *inhalt = [[pop contentViewController] view];
+    for( NSView *alt in [[[inhalt subviews] copy] autorelease]) [alt removeFromSuperview];
+    [inhalt addSubview: liste];
+    [[liste.leadingAnchor constraintEqualToAnchor: inhalt.leadingAnchor] setActive: YES];
+    [[liste.topAnchor constraintEqualToAnchor: inhalt.topAnchor] setActive: YES];
+    NSSize gr = [liste fittingSize];
+    [pop setContentSize: NSMakeSize( ceil( gr.width), ceil( gr.height))];
+}
+
+// SekhVet Paket FE: opens the picker under segment k of seg (the ▾ of the 2D or the MPR toolbar), or closes it if it is open
++ (void) zeigeAuswahl:(ViewerController*) v an:(NSSegmentedControl*) seg segment:(NSInteger) k ausMPR:(BOOL) ausMPR
+{
+    if( [self stapelVon: v] == nil || [v windowWillClose]) return;
+    NSPopover *alt = [self auswahlVon: v];
+    if( [alt isShown]) { [alt close]; return; }
+    NSPopover *pop = [[[NSPopover alloc] init] autorelease];
+    [pop setBehavior: NSPopoverBehaviorTransient];
+    [pop setAnimates: NO];
+    [pop setDelegate: (id<NSPopoverDelegate>) self];
+    NSViewController *vc = [[[NSViewController alloc] init] autorelease];
+    [vc setView: [[[NSView alloc] initWithFrame: NSMakeRect( 0, 0, 320, 120)] autorelease]];
+    [pop setContentViewController: vc];
+    // the viewer is retained by the popover (and the buttons) until popoverDidClose: lets go
+    objc_setAssociatedObject( pop, &SekhmetAuswahlViewerKey, @[ v, @( ausMPR)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject( v, &SekhmetAuswahlPopoverKey, pop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [self fuelleAuswahl: pop viewer: v];
+    // Anchored to the window frame, not to the button: every change of the chips lays the toolbar out again, which takes
+    // the segmented control out of the view tree for a moment — and a popover closes when its anchor leaves the window.
+    NSView *anker = [[seg window] isVisible] ? [[[seg window] contentView] superview] : nil;   // a hidden toolbar panel shows no popover: then the image
+    NSRect r;
+    if( anker)
+    {
+        NSRect s = [seg bounds];
+        if( k >= 0 && k < [seg segmentCount])
+        {
+            CGFloat x = 0;
+            for( NSInteger i = 0; i < k; i++) x += [seg widthForSegment: i];
+            s = NSMakeRect( MIN( x, NSWidth( s) - 1), 0, MAX( 1, [seg widthForSegment: k]), NSHeight( s));
+        }
+        r = [seg convertRect: s toView: anker];
+    }
+    else { anker = [v imageView]; r = NSMakeRect( NSMidX( [anker bounds]), NSMaxY( [anker bounds]) - 2, 1, 1); }
+    [pop showRelativeToRect: r ofView: anker preferredEdge: [anker isFlipped] ? NSRectEdgeMaxY : NSRectEdgeMinY];
+    // SekhVet Paket FU: under ▾ in the "More" strip the strip is only ordered out when it closes — the picker hides with it
+    // but still counts as shown (the next ▾ then only closes it, oeffneAuswahlWieder: skips it). Close it with the strip.
+    NSWindow *aw = [anker window];
+    if( [aw isKindOfClass: NSClassFromString( @"SekhmetToolbarMoreStripPanel")] && sekhvetTesthaken( "SEKHVET_FU_KNOCKOUT") == NULL)
+    {
+        id beob = [[NSNotificationCenter defaultCenter] addObserverForName: NSWindowWillCloseNotification object: aw queue: nil usingBlock: ^( NSNotification *n) {
+            if( [pop isShown]) [pop close];
+        }];
+        objc_setAssociatedObject( pop, &SekhmetAuswahlAnkerKey, beob, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+// SekhVet Paket FE: the picker again under ▾ of the 2D or the (reopened) MPR toolbar
++ (void) oeffneAuswahlWieder:(ViewerController*) v ausMPR:(BOOL) ausMPR
+{
+    if( [v windowWillClose] || [self stapelVon: v] == nil || [[self auswahlVon: v] isShown]) return;
+    MPRController *mpr = ausMPR ? [self mprFuer: v] : nil;
+    NSArray *items = mpr ? [[[mpr window] toolbar] items] : [[v toolbar] items];
+    NSString *kennung = mpr ? @"SekhmetMPROverlay" : SekhmetOverlayToolbarItemIdentifier;
+    for( NSToolbarItem *it in items)
+        if( [[it itemIdentifier] isEqualToString: kennung] && [[it view] isKindOfClass: [NSSegmentedControl class]])
+        {
+            [self zeigeAuswahl: v an: (NSSegmentedControl*) [it view] segment: [[self sichtbar: [self stapelVon: v]] count] ausMPR: mpr != nil];
+            return;
+        }
+}
+
++ (void) popoverWillClose:(NSNotification*) n
+{
+    if( sekhvetTesthaken( "SEKHVET_OVERLAY_E2E_TEST"))
+        NSLog( @"SekhVet Overlay-E2E: Auswahlfenster schliesst (%@), Anker im Fenster %@, App aktiv %@\n%@", [[n userInfo] objectForKey: NSPopoverCloseReasonKey], [[(NSPopover*) [n object] contentViewController] view].window ? @"JA" : @"NEIN",
+              [NSApp isActive] ? @"JA" : @"NEIN", [[[NSThread callStackSymbols] subarrayWithRange: NSMakeRange( 0, MIN( 25u, [[NSThread callStackSymbols] count]))] componentsJoinedByString: @"\n"]);
+}
+
++ (void) popoverDidClose:(NSNotification*) n
+{
+    NSPopover *pop = [n object];
+    NSArray *z = [[objc_getAssociatedObject( pop, &SekhmetAuswahlViewerKey) retain] autorelease];
+    if( z.count != 2) return;
+    ViewerController *v = z[ 0];
+    BOOL ausMPR = [z[ 1] boolValue];
+    [pop retain];
+    [v retain];
+    dispatch_async( dispatch_get_main_queue(), ^{   // not inside the popover's own callback
+        if( [self auswahlVon: v] == pop) objc_setAssociatedObject( v, &SekhmetAuswahlPopoverKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject( pop, &SekhmetAuswahlViewerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        id beob = objc_getAssociatedObject( pop, &SekhmetAuswahlAnkerKey);   // SekhVet Paket FU: the block holds the popover
+        if( beob) { [[NSNotificationCenter defaultCenter] removeObserver: beob]; objc_setAssociatedObject( pop, &SekhmetAuswahlAnkerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+        for( NSView *alt in [[[[[pop contentViewController] view] subviews] copy] autorelease]) [alt removeFromSuperview];   // the buttons hold the viewer
+        // the keys < and y belong to the image again — unless the click that closed the picker went to another window
+        NSWindow *kw = [NSApp keyWindow];
+        if( [v windowWillClose] == NO && (kw == nil || kw == [v window] || [[kw windowController] isKindOfClass: [ToolbarPanelController class]] || [[kw className] containsString: @"Popover"]))
+            [self fokus: v ausMPR: ausMPR];
+        [pop release];
+        [v release];
+    });
+}
+
++ (NSArray*) zielVon:(NSButton*) b
+{
+    NSArray *z = objc_getAssociatedObject( b, &SekhmetAuswahlZielKey);
+    if( [z isKindOfClass: [NSArray class]] == NO || z.count != 2) return nil;
+    ViewerController *v = z[ 1];
+    if( [v windowWillClose] || [self stapelVon: v] == nil) return nil;
+    return [[z retain] autorelease];
+}
+
++ (void) serienKnopf:(NSButton*) b
+{
+    NSArray *z = [self zielVon: b];
+    if( z == nil) return;
+    ViewerController *v = z[ 1];
+    NSString *m = nil;
+    [self setzeSerie: z[ 0] an: [b state] == NSControlStateValueOn viewer: v meldung: &m];
+    [self planeAuswahlNeu: v];   // also puts a refused tick back
+    if( sekhvetTesthaken( "SEKHVET_FE_KNOCKOUT")) [[self auswahlVon: v] close];   // test: behave like the old menu
+    if( m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m);
+}
+
++ (void) gruppeKnopf:(NSButton*) b
+{
+    NSArray *z = [self zielVon: b];
+    if( z == nil) return;
+    ViewerController *v = z[ 1];
+    NSString *m = nil;
+    [self waehle: z[ 0] viewer: v meldung: &m];
+    [self planeAuswahlNeu: v];
+    if( m.length) NSRunAlertPanel( NSLocalizedString( @"Overlay", nil), @"%@", NSLocalizedString( @"OK", nil), nil, nil, m);
 }
 
 + (void) aktualisiereToolbar:(ViewerController*) v
@@ -1842,6 +2198,13 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
         for( NSToolbarItem *it in [[[mpr window] toolbar] items])
             if( [[it itemIdentifier] isEqualToString: @"SekhmetMPROverlay"] && [[it view] isKindOfClass: [NSSegmentedControl class]])
                 [self fuelle: (NSSegmentedControl*) [it view] item: it viewer: v];
+    [self planeAuswahlNeu: v];   // SekhVet Paket FE: the open picker follows every change
+    if( st && mpr && mpr.maxMovieIndex + 1 == (int) st.count && mpr.curMovieIndex >= 0 && mpr.curMovieIndex < (int) st.count && [st->aus[ mpr.curMovieIndex] boolValue])
+    {
+        // SekhVet Paket FE: an MPR (re)opened on the hidden base series
+        [NSObject cancelPreviousPerformRequestsWithTarget: self selector: @selector(mprVerlasseVersteckte:) object: v];
+        [self performSelector: @selector(mprVerlasseVersteckte:) withObject: v afterDelay: 1.2];
+    }
 }
 
 + (void) segmentGeklickt:(NSSegmentedControl*) seg
@@ -1880,7 +2243,7 @@ static inline uint64_t svMische( uint64_t h, double w)   // FNV-1a step over the
     NSInteger k = [seg selectedSegment];
     if( k < 0) return;
     NSArray *sicht = [self sichtbar: st];
-    if( k == (NSInteger) sicht.count) { [self zeigeAuswahlMenu: v]; [self aktualisiereToolbar: v]; [self fokus: v ausMPR: ausMPR]; return; }
+    if( k == (NSInteger) sicht.count) { [self zeigeAuswahl: v an: seg segment: k ausMPR: ausMPR]; [self aktualisiereToolbar: v]; return; }   // SekhVet Paket FE: focus back when the picker closes
     if( k > (NSInteger) sicht.count) { [self beende: v]; return; }
     [self zeigeSerie: [sicht[ k] integerValue] viewer: v];
     [self fokus: v ausMPR: ausMPR];
@@ -2164,6 +2527,21 @@ static void sekhmetSchichtMitte( DCMPix *p, float mitte[ 3], float normale[ 3])
 }
 
 // End-to-End mit einer geoeffneten CT-Studie (Testhaken SEKHVET_OVERLAY_E2E_TEST, Skript overlay-e2e-test.sh).
+// SekhVet Paket FE: a dialog at start (here Horos' "4D Player" alert) blocked the E2E runs — the lldb stopModal of the
+// scripts no longer attaches on the Studio. The hooks run in the modal mode too, name the dialog in the log and close it
+// like the script did (code 1). YES = there was one; the caller tries again later (DisplayStudy arrives after it).
++ (BOOL) debugSchliesseStartdialog:(NSString*) P
+{
+    NSWindow *mw = [NSApp modalWindow];
+    if( mw == nil) return NO;
+    NSMutableArray *texte = [NSMutableArray array], *suche = [NSMutableArray arrayWithObject: [mw contentView]];
+    while( suche.count) { NSView *x = suche[ 0]; [suche removeObjectAtIndex: 0]; [suche addObjectsFromArray: x.subviews]; if( [x isKindOfClass: [NSTextField class]] && [[(NSTextField*) x stringValue] length]) [texte addObject: [(NSTextField*) x stringValue]]; }
+    NSString *text = [texte componentsJoinedByString: @" | "];
+    NSLog( @"%@: modales Fenster '%@' (%@) blockiert: %@ -> stopModal", P, [mw title], [mw className], [text substringToIndex: MIN( (NSUInteger) 300, text.length)]);
+    [NSApp stopModalWithCode: 1];
+    return YES;
+}
+
 + (void) debugE2E
 {
     static int schritt = 0;
@@ -2173,6 +2551,7 @@ static void sekhmetSchichtMitte( DCMPix *p, float mitte[ 3], float normale[ 3])
     NSString *P = @"SekhVet Overlay-E2E";
     @try
     {
+    if( schritt == 0 && [self debugSchliesseStartdialog: P]) { [self performSelector: _cmd withObject: nil afterDelay: 30]; return; }   // Paket FE
     if( schritt == 0)
     {
         // SekhVet Paket DW: the native soft-tissue series is the base when it is open — the first viewer in window order
@@ -2427,10 +2806,14 @@ static void sekhmetSchichtMitte( DCMPix *p, float mitte[ 3], float normale[ 3])
                 BOOL okAn = [self setzeSerie: ab an: YES viewer: v meldung: NULL];
                 DicomSeries *bez = nil;
                 for( DicomSeries *k in [self kandidatenFuerViewer: v]) if( [k.seriesInstanceUID isEqualToString: st->serienUIDs[ 0]]) bez = k;
-                BOOL bezug = bez ? [self setzeSerie: bez an: NO viewer: v meldung: NULL] : YES;
+                long segVorher = (long) [seg segmentCount];
+                BOOL bezug = bez ? [self setzeSerie: bez an: NO viewer: v meldung: NULL] : NO;   // SekhVet Paket FE: abwaehlbar (nur ausgeblendet)
+                long segOhneBezug = (long) [seg segmentCount];
+                NSString *gemerktOhneBezug = [[[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetOverlayDeselectedKey] componentsJoinedByString: @","];
+                if( bez) [self setzeSerie: bez an: YES viewer: v meldung: NULL];
                 [self zeige: 0 inViewer: v];
-                NSLog( @"%@ 13c: wieder angewaehlt %@ -> Segmente %ld (erwartet 6), gemerkt '%@' (erwartet leer); Bezugsserie abwaehlbar %@ (erwartet NEIN)", P, okAn ? @"JA" : @"NEIN", (long) [seg segmentCount],
-                      [[[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetOverlayDeselectedKey] componentsJoinedByString: @","], bezug ? @"JA" : @"NEIN");
+                NSLog( @"%@ 13c: wieder angewaehlt %@ -> Segmente %ld (erwartet 6), gemerkt '%@' (erwartet leer); Bezugsserie abwaehlbar %@ (erwartet JA, Paket FE) -> Segmente %ld (erwartet 5), gemerkt '%@' (erwartet leer), wieder an -> %ld", P, okAn ? @"JA" : @"NEIN", segVorher,
+                      [[[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetOverlayDeselectedKey] componentsJoinedByString: @","], bezug ? @"JA" : @"NEIN", segOhneBezug, gemerktOhneBezug ?: @"", (long) [seg segmentCount]);
                 int erwartet = [st->reihenfolge[ 1] intValue];   // vor dem Beenden lesen, danach ist der Stapel freigegeben
                 [seg setSelectedSegment: 1];
                 [self segmentGeklickt: seg];
@@ -2497,10 +2880,417 @@ static void sekhmetSchichtMitte( DCMPix *p, float mitte[ 3], float normale[ 3])
                 NSLog( @"%@ 15d: alle %lu Serien waehlen %@ (erwartet NEIN bei > 3), Meldung '%@'", P, (unsigned long) alle.count, fuenf ? @"JA" : @"NEIN", m5 ?: @"-");
                 NSString *mw = nil;
                 BOOL vw = [self waehle: weich viewer: v meldung: &mw];
-                NSLog( @"%@ 15e: Vorwahl der ersten Vorschlagsserien %@ (%@) -> %@", P, vw ? @"JA" : @"NEIN", mw ?: @"-", chips());
+                NSLog( @"%@ 15e: Vorwahl der ersten Vorschlagsserien %@ (%@) -> %@ (Paket FE: ohne Bezugsserie, die ist nicht in der Liste)", P, vw ? @"JA" : @"NEIN", mw ?: @"-", chips());
+                // SekhVet Paket FE: Bezugsserie ausblenden, letzte sichtbare bleibt, Umbau behaelt das Ausblenden, Auswahlfenster bleibt offen
+                st = [self stapelVon: v];
+                NSArray *feGemerkt = [[[[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetOverlayDeselectedKey] copy] autorelease];   // FE2 merkt Abwahlen — am Ende zurueck
+                if( st)
+                {
+                    [self waehle: [self serienVon: st viewer: v] viewer: v meldung: NULL];   // alle geladenen sichtbar
+                    st = [self stapelVon: v];
+                    DicomSeries *fb = [self serieMitUID: st->serienUIDs[ 0] viewer: v];
+                    NSString *fm = nil;
+                    [self zeigeSerie: 0 viewer: v];
+                    BOOL fAus = [self setzeSerie: fb an: NO viewer: v meldung: &fm];
+                    NSMutableArray *fRunde = [NSMutableArray array];
+                    for( int q = 0; q < 6; q++) { [self schalte: v schritt: 1]; [fRunde addObject: @( [v curMovieIndex])]; }
+                    NSLog( @"%@ FE1: Bezugsserie '%@' ausgeblendet %@ (erwartet JA) -> %@, Bezug bleibt Eintrag 0 %@, im Fenster jetzt %ld (erwartet != 0), Durchschalten %@ (erwartet ohne 0)", P, st->namen[ 0], fAus ? @"JA" : @"NEIN", chips(),
+                          [st->serienUIDs[ 0] isEqualToString: fb.seriesInstanceUID] ? @"JA" : @"NEIN", (long) [v curMovieIndex], [fRunde componentsJoinedByString: @" "]);
+                    // alle bis auf eine ausblenden -> die letzte bleibt mit Meldung
+                    NSArray *rest = [[[self sichtbar: st] copy] autorelease];
+                    NSString *fLetzt = nil; BOOL fLetztOk = YES;
+                    for( NSUInteger q = 0; q < rest.count; q++)
+                    {
+                        DicomSeries *x = [self serieMitUID: st->serienUIDs[ [rest[ q] intValue]] viewer: v];
+                        NSString *mm = nil;
+                        BOOL ok = [self setzeSerie: x an: NO viewer: v meldung: &mm];
+                        if( q + 1 == rest.count) { fLetztOk = ok; fLetzt = mm; }
+                    }
+                    NSLog( @"%@ FE2: letzte sichtbare abwaehlen %@ (erwartet NEIN), Meldung '%@', sichtbar %lu (erwartet 1), im Fenster sichtbar %@", P, fLetztOk ? @"JA" : @"NEIN", fLetzt ?: @"-", (unsigned long) [self sichtbar: st].count,
+                          [[self sichtbar: st] containsObject: @( [v curMovieIndex])] ? @"JA" : @"NEIN");
+                    // Gruppe ohne Bezugsserie -> Bezug aus; dann voller Stapel + fremde Serie -> Umbau, Bezug bleibt aus
+                    NSMutableArray *ohneB = [self serienVon: st viewer: v];
+                    [ohneB removeObject: fb];
+                    BOOL fG = [self waehle: ohneB viewer: v meldung: NULL];
+                    st = [self stapelVon: v];
+                    NSLog( @"%@ FE3: Auswahl ohne Bezug %@ -> %@, Bezug aus %@ (erwartet JA)", P, fG ? @"JA" : @"NEIN", chips(), [st->aus[ 0] boolValue] ? @"JA" : @"NEIN");
+                    // MPR oeffnen, waehrend die Bezugsserie ausgeblendet ist: das MPR beginnt auf Eintrag 0 und soll auf die Serie des 2D-Fensters wechseln
+                    {
+                        NSArray *sv = [self sichtbar: st];   // eine sichtbare Serie, die kein Nachbar von 0 ist (sonst trifft auch der Rueckfall)
+                        for( NSNumber *k in sv) if( k.intValue != 1 && k.intValue != (int) st.count - 1) { [self zeigeSerie: k.intValue viewer: v]; break; }
+                    }
+                    NSInteger vorMPR = [v curMovieIndex];
+                    NSString *fenster0 = [NSString stringWithFormat: @"%@", st->fenster[ 0]];
+                    [v mprViewer: nil];
+                    [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 3.0]];
+                    MPRController *fMpr = [self mprFuer: v];
+                    if( fMpr)
+                    {
+                        int nachOeffnen = fMpr.curMovieIndex;
+                        long nachOeffnen2D = (long) [v curMovieIndex];
+                        NSMutableArray *mRunde = [NSMutableArray array];
+                        for( int q = 0; q < 4; q++)
+                        {
+                            [self zeige: [self nachbarVon: fMpr.curMovieIndex schritt: 1 stapel: st] imMPR: fMpr viewer: v stapel: st];
+                            [mRunde addObject: @( fMpr.curMovieIndex)];
+                        }
+                        NSLog( @"%@ FE3m: MPR bei verstecktem Bezug: nach dem Oeffnen Eintrag %d (erwartet %ld = 2D vorher), 2D %ld, Durchschalten im MPR %@ (erwartet ohne 0), MPR-Serien %d", P, nachOeffnen, (long) vorMPR, nachOeffnen2D, [mRunde componentsJoinedByString: @" "], fMpr.maxMovieIndex + 1);
+                        NSLog( @"%@ FE3n: Fenster des Bezugs vorher %@ nachher %@ (erwartet gleich)", P, [fenster0 stringByReplacingOccurrencesOfString: @"\n" withString: @" "], [[NSString stringWithFormat: @"%@", st->fenster[ 0]] stringByReplacingOccurrencesOfString: @"\n" withString: @" "]);
+                        [[fMpr window] performClose: nil];
+                        [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 1.0]];
+                    }
+                    else NSLog( @"%@ FE3m: MPR NICHT offen", P);
+                    DicomSeries *fFremd = nil;
+                    for( DicomSeries *k in [self kandidatenFuerViewer: v])
+                        if( [st->serienUIDs containsObject: k.seriesInstanceUID] == NO) { fFremd = k; break; }
+                    if( fFremd && st.count >= SEKHMET_STAPEL_MAX)
+                    {
+                        NSString *mm = nil;
+                        // drei sichtbar + Bezug versteckt = 4: eine weitere passt nicht -> Meldung; nach Abwahl einer -> Umbau
+                        BOOL zuViel = [self setzeSerie: fFremd an: YES viewer: v meldung: &mm];
+                        NSLog( @"%@ FE4a: 4. sichtbare bei verstecktem Bezug %@ (erwartet NEIN), Meldung '%@'", P, zuViel ? @"JA" : @"NEIN", mm ?: @"-");
+                        [self setzeSerie: [self serieMitUID: st->serienUIDs[ [[[self sichtbar: st] lastObject] intValue]] viewer: v] an: NO viewer: v meldung: NULL];
+                        mm = nil;
+                        BOOL umbau = [self setzeSerie: fFremd an: YES viewer: v meldung: &mm];
+                        st = [self stapelVon: v];
+                        NSLog( @"%@ FE4b: '%@' dazu %@ (%@) -> %@; Bezug weiterhin '%@' %@, ausgeblendet %@ (erwartet JA), im Fenster %ld sichtbar %@", P, fFremd.name, umbau ? @"JA" : @"NEIN", mm ?: @"-", chips(), st->namen[ 0],
+                              [st->serienUIDs[ 0] isEqualToString: fb.seriesInstanceUID] ? @"JA" : @"NEIN", [st->aus[ 0] boolValue] ? @"JA" : @"NEIN", (long) [v curMovieIndex], [[self sichtbar: st] containsObject: @( [v curMovieIndex])] ? @"JA" : @"NEIN");
+                    }
+                    else NSLog( @"%@ FE4: keine weitere Serie in der Untersuchung (%@) -- Umbau nicht geprueft", P, fFremd.name ?: @"-");
+                    // Auswahlfenster: offen, Haken klicken, bleibt offen, Zustand folgt
+                    NSPopover *pop = nil;
+                    [seg setSelectedSegment: [self sichtbar: st].count];
+                    NSLog( @"%@ FE5-: Knopf %ld Segmente, gewaehlt %ld (soll %lu), Fenster %@ sichtbar %@, Stapel %@", P, (long) [seg segmentCount], (long) [seg selectedSegment], (unsigned long) [self sichtbar: st].count,
+                          [[seg window] className] ?: @"KEINS", [[seg window] isVisible] ? @"JA" : @"NEIN", [self stapelVon: v] == st ? @"gleich" : @"NEU");
+                    [self segmentGeklickt: seg];
+                    pop = [self auswahlVon: v];
+                    [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.5]];
+                    NSMutableArray *kaesten = [NSMutableArray array];
+                    NSMutableArray *suche = [NSMutableArray arrayWithObject: [[pop contentViewController] view] ?: [[NSView new] autorelease]];
+                    while( suche.count) { NSView *x = suche[ 0]; [suche removeObjectAtIndex: 0]; [suche addObjectsFromArray: x.subviews]; if( [x isKindOfClass: [NSButton class]] && [(NSButton*) x action] == @selector(serienKnopf:)) [kaesten addObject: x]; }
+                    NSButton *basisKasten = nil;
+                    for( NSButton *b in kaesten) if( [[(NSArray*) objc_getAssociatedObject( b, &SekhmetAuswahlZielKey) firstObject] isEqual: fb]) basisKasten = b;
+                    NSLog( @"%@ FE5: Auswahlfenster offen %@ (erwartet JA), %lu Haken (erwartet %lu Serien), Bezug-Haken aktiv %@ Zustand %ld (erwartet 1 aktiv, 0)", P, [pop isShown] ? @"JA" : @"NEIN", (unsigned long) kaesten.count,
+                          (unsigned long) [[self kandidatenFuerViewer: v] count], basisKasten.enabled ? @"JA" : @"NEIN", (long) basisKasten.state);
+                    if( [pop isShown])
+                    {
+                        NSView *inhalt = [[pop contentViewController] view];
+                        NSBitmapImageRep *rep = [inhalt bitmapImageRepForCachingDisplayInRect: [inhalt bounds]];
+                        [inhalt cacheDisplayInRect: [inhalt bounds] toBitmapImageRep: rep];
+                        BOOL png = [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: @"/tmp/sekhvet-fe-auswahl.png" atomically: YES];
+                        NSLog( @"%@ FE5a: Bild des Auswahlfensters %@ (%.0f x %.0f) /tmp/sekhvet-fe-auswahl.png", P, png ? @"gespeichert" : @"FEHLT", NSWidth( [inhalt bounds]), NSHeight( [inhalt bounds]));
+                    }
+                    if( [pop isShown] && basisKasten)
+                    {
+                        [basisKasten performClick: nil];
+                        [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.5]];
+                        st = [self stapelVon: v];
+                        NSButton *neuKasten = nil;
+                        [suche addObject: [[pop contentViewController] view]];
+                        while( suche.count) { NSView *x = suche[ 0]; [suche removeObjectAtIndex: 0]; [suche addObjectsFromArray: x.subviews]; if( [x isKindOfClass: [NSButton class]] && [[(NSArray*) objc_getAssociatedObject( (NSButton*) x, &SekhmetAuswahlZielKey) firstObject] isEqual: fb]) neuKasten = (NSButton*) x; }
+                        NSLog( @"%@ FE6: Bezug-Haken geklickt -> Auswahlfenster noch offen %@ (erwartet JA), Bezug sichtbar %@ (erwartet JA), Haken neu gebaut %@ Zustand %ld (erwartet 1), %@", P, [pop isShown] ? @"JA" : @"NEIN",
+                              [st->aus[ 0] boolValue] ? @"NEIN" : @"JA", neuKasten && neuKasten != basisKasten ? @"JA" : @"NEIN", (long) neuKasten.state, chips());
+                        NSView *inhalt = [[pop contentViewController] view];
+                        NSBitmapImageRep *rep = [inhalt bitmapImageRepForCachingDisplayInRect: [inhalt bounds]];
+                        [inhalt cacheDisplayInRect: [inhalt bounds] toBitmapImageRep: rep];
+                        BOOL png = [pop isShown] && [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: @"/tmp/sekhvet-fe-auswahl-2.png" atomically: YES];
+                        NSLog( @"%@ FE7: Bild nach dem Klick %@ (%.0f x %.0f) /tmp/sekhvet-fe-auswahl-2.png", P, png ? @"gespeichert" : @"FEHLT", NSWidth( [inhalt bounds]), NSHeight( [inhalt bounds]));
+                        [pop close];
+                        [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.3]];
+                        NSLog( @"%@ FE8: geschlossen -> haengt noch am Viewer %@ (erwartet nein)", P, [self auswahlVon: v] ? @"JA" : @"nein");
+                    }
+                }
+                if( feGemerkt) [[NSUserDefaults standardUserDefaults] setObject: feGemerkt forKey: SekhmetOverlayDeselectedKey];
+                else [[NSUserDefaults standardUserDefaults] removeObjectForKey: SekhmetOverlayDeselectedKey];
                 [self beende: v];
             }
         }
+        // weiter mit Paket EU (Schritt 8 ff.)
+    }
+    else if( schritt >= 8 && schritt <= 12)
+    {
+        // SekhVet Paket EU: eine Serie, die nicht in den Stapel passt, ersetzt das Overlay sauber (statt Meldung).
+        // 8 stapeln + Messung + MPR, 9 Drop einer unpassenden Serie (MPR offen), 10 pruefen + Bezugsserie zurueck,
+        // 11 neu stapeln + Serie einer anderen Untersuchung ueber die Serienleiste, 12 pruefen + aufraeumen.
+        static DicomSeries *euRef = nil;
+        DicomSeries *fremdeStudie = nil;
+        if( schritt == 8 || schritt == 9 || schritt == 11)
+            for( DicomSeries *k in [[[BrowserController currentBrowser] database] objectsForEntity: @"Series" predicate: [NSPredicate predicateWithFormat: @"modality == %@", @"CT"]])
+                if( fremdeStudie == nil && [[k valueForKey: @"study"] isEqual: [[v currentSeries] valueForKey: @"study"]] == NO && [[k valueForKey: @"images"] count] >= 10) fremdeStudie = k;
+        if( schritt == 8 || schritt == 11)
+        {
+            if( schritt == 8) { [euRef release]; euRef = [[v currentSeries] retain]; }
+            NSMutableArray *andere = [NSMutableArray array];
+            for( DicomSeries *s in [self vorschlagFuerViewer: v]) if( s != euRef) [andere addObject: s];
+            NSString *m = nil;
+            BOOL ok = [self staple: andere inViewer: v meldung: &m];
+            SekhmetStapel *st = [self stapelVon: v];
+            // bis vier auffuellen (Drop-Weg), damit eine weitere Serie derselben Untersuchung auf einen vollen Stapel trifft
+            for( DicomSeries *k in [self kandidatenFuerViewer: v])
+                if( [self stapelVon: v].count < SEKHMET_STAPEL_MAX && [self handwegEntscheidFuerSerie: k viewer: v] == 1) [self fuehreHandwegAus: @[ k, v]];
+            st = [self stapelVon: v];
+            DicomSeries *nichtImStapel = nil;
+            for( DicomSeries *k in [self kandidatenFuerViewer: v]) if( nichtImStapel == nil && [st->serienUIDs containsObject: k.seriesInstanceUID ?: @""] == NO) nichtImStapel = k;
+            NSLog( @"%@ %@: EU gestapelt %@ (%lu Serien, Meldung %@), Drop-Entscheid andere Untersuchung '%@' %d (erwartet 3), Serie derselben Untersuchung ausserhalb des Stapels '%@' %d (erwartet 3 bei 4 Serien, sonst 1)", P,
+                  schritt == 8 ? @"16" : @"18", ok ? @"JA" : @"NEIN", (unsigned long) st.count, m ?: @"-", fremdeStudie.name ?: @"-", fremdeStudie ? [self handwegEntscheidFuerSerie: fremdeStudie viewer: v] : -1,
+                  nichtImStapel.name ?: @"-", nichtImStapel ? [self handwegEntscheidFuerSerie: nichtImStapel viewer: v] : -1);
+            if( schritt == 8)
+            {
+                long idx = [[v pixList: 0] count] / 2;
+                DCMPix *pn = [v pixList: 0][ idx];
+                ROI *r = [[[ROI alloc] initWithType: tOval :pn.pixelSpacingX :pn.pixelSpacingY :[DCMPix originCorrectedAccordingToOrientation: pn]] autorelease];
+                [r setROIRect: NSMakeRect( pn.pwidth / 2, pn.pheight / 2, 5, 5)]; [r setName: @"E2E EU"];
+                [[v imageView] roiSet: r]; [r setCurView: [v imageView]];
+                [[[v roiList: 0] objectAtIndex: idx] addObject: r];
+                MPRController *mpr = [v openMPRViewer];
+                NSLog( @"%@ 16a: Messung 'E2E EU' an Schicht %ld, MPR %@", P, idx, mpr ? @"offen" : @"NICHT offen");
+            }
+            else
+            {
+                BOOL vorher = [self istGestapelt: v];
+                // mit offenem MPR: ohne den Haken in loadSelectedSeries: piept Horos nur und laesst alles stehen (Knockout SEKHVET_EU_KNOCKOUT)
+                MPRController *mpr18 = [v openMPRViewer];
+                ViewerController *v18 = v;
+                if( fremdeStudie) dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t) (1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [v18 loadSelectedSeries: fremdeStudie rightClick: NO];   // Serienleiste/Popup: derselbe Weg
+                });
+                NSLog( @"%@ 18a: Serienleiste -> '%@' bei gestapeltem Fenster (%@), MPR %@", P, fremdeStudie.name ?: @"-", vorher ? @"JA" : @"NEIN", mpr18 ? @"offen" : @"NICHT offen");
+            }
+        }
+        else if( schritt == 9)
+        {
+            SekhmetStapel *st = [self stapelVon: v];
+            DicomSeries *ziel = nil;
+            for( DicomSeries *k in [self kandidatenFuerViewer: v]) if( ziel == nil && [st->serienUIDs containsObject: k.seriesInstanceUID ?: @""] == NO) ziel = k;
+            if( ziel == nil || [self handwegEntscheidFuerSerie: ziel viewer: v] != 3) ziel = fremdeStudie;
+            BOOL genommen = [self handwegFuerSerie: ziel viewer: v];   // wie performDragOperation: (fuehreHandwegAus: laeuft verzoegert)
+            NSLog( @"%@ 16b: Drop '%@' (Entscheid %d) auf das Overlay-Fenster mit offenem MPR: von SekhVet genommen %@ (erwartet JA)", P, ziel.name ?: @"-", [self handwegEntscheidFuerSerie: ziel viewer: v], genommen ? @"JA" : @"NEIN");
+        }
+        else
+        {
+            BOOL mprOffen = NO;
+            for( NSWindow *w in [NSApp windows]) if( [[w windowController] isKindOfClass: [Window3DController class]] && [w isVisible]) mprOffen = YES;
+            NSLog( @"%@ %@: nach dem Ersetzen: maxMovieIndex %d (erwartet 1), gestapelt %@ (erwartet nein), Serie '%@' (erwartet nicht '%@'), 3D-Fenster offen %@ (erwartet nein), postprocessed %@ (erwartet nein)", P,
+                  schritt == 10 ? @"17" : @"19", [v maxMovieIndex], [self istGestapelt: v] ? @"NOCH" : @"nein", [[v currentSeries] name], euRef.name, mprOffen ? @"JA" : @"nein", [v postprocessed] ? @"JA" : @"nein");
+            if( euRef) [v loadSelectedSeries: euRef rightClick: NO];
+            long gefunden = 0;
+            for( NSArray *liste in [v roiList: 0]) for( ROI *r in [[liste copy] autorelease]) if( [r.name isEqualToString: @"E2E EU"])
+            {
+                gefunden++;
+                if( schritt == 12) [v deleteROI: r];
+            }
+            if( schritt == 10)
+                NSLog( @"%@ 17a: Bezugsserie '%@' wieder geladen, Messung 'E2E EU' %ld (erwartet 1 = beim Ersetzen gespeichert)", P, [[v currentSeries] name], gefunden);
+            else
+            {
+                [v saveROI: 0];
+                NSLog( @"%@ 19a: Bezugsserie '%@' wieder geladen, Messung 'E2E EU' %ld entfernt und gespeichert", P, [[v currentSeries] name], gefunden);
+            }
+        }
+    }
+    else if( schritt >= 13 && schritt <= 16)
+    {
+        // SekhVet Paket EU, Drop mit offenem MPR: passende Serie -> dazu, MPR wieder offen (Positivkontrolle);
+        // von staple: abgelehnte Serie -> Overlay ersetzt, MPR zu, KEINE Meldung (eine Meldung haelt den Lauf hier an).
+        static DicomSeries *euRef2 = nil, *euA = nil, *euB = nil;
+        MPRController *mpr = [self mprFuer: v];
+        if( schritt == 13)
+        {
+            [euRef2 release]; euRef2 = [[v currentSeries] retain];
+            NSArray *vor = [self vorschlagFuerViewer: v];
+            NSMutableArray *rest = [NSMutableArray array];
+            for( DicomSeries *k in vor) if( k != euRef2) [rest addObject: k];
+            for( DicomSeries *k in [self kandidatenFuerViewer: v]) if( [rest containsObject: k] == NO && k != euRef2) [rest addObject: k];
+            NSString *m = nil;
+            BOOL ok = rest.count >= 3 ? [self staple: @[ rest[ 0]] inViewer: v meldung: &m] : NO;
+            [euA release]; euA = rest.count >= 3 ? [rest[ 1] retain] : nil;
+            [euB release]; euB = rest.count >= 3 ? [rest[ 2] retain] : nil;
+            MPRController *neu = ok ? [v openMPRViewer] : nil;
+            NSLog( @"%@ 20: gestapelt %@ (%lu Serien), MPR %@; A '%@', B '%@'", P, ok ? @"JA" : @"NEIN", (unsigned long) [self stapelVon: v].count, neu ? @"offen" : @"NICHT offen", euA.name ?: @"-", euB.name ?: @"-");
+        }
+        else if( schritt == 14)
+        {
+            NSUInteger n0 = [self stapelVon: v].count;
+            int e = euA ? [self handwegEntscheidFuerSerie: euA viewer: v] : -1;
+            if( euA) [self handwegFuerSerie: euA viewer: v];
+            NSLog( @"%@ 20a: Drop A '%@' (Entscheid %d, erwartet 1) mit offenem MPR %@, Stapel vorher %lu", P, euA.name ?: @"-", e, mpr ? @"JA" : @"NEIN", (unsigned long) n0);
+        }
+        else if( schritt == 15)
+        {
+            SekhmetStapel *st = [self stapelVon: v];
+            NSLog( @"%@ 21: nach Drop A: gestapelt %@ (%lu Serien, erwartet +1), A im Stapel %@, MPR wieder offen %@ (erwartet JA), MPR-Serien %d", P, st ? @"JA" : @"nein", (unsigned long) st.count,
+                  [st->serienUIDs containsObject: euA.seriesInstanceUID ?: @"-"] ? @"JA" : @"NEIN", mpr ? @"JA" : @"NEIN", mpr ? mpr.maxMovieIndex + 1 : -1);
+            svTestAblehnenUID = [euB.seriesInstanceUID copy];
+            int e = euB ? [self handwegEntscheidFuerSerie: euB viewer: v] : -1;
+            if( euB) [self handwegFuerSerie: euB viewer: v];
+            NSLog( @"%@ 21a: Drop B '%@' (Entscheid %d, erwartet 1; staple: lehnt ab) mit offenem MPR %@", P, euB.name ?: @"-", e, mpr ? @"JA" : @"NEIN");
+        }
+        else
+        {
+            [svTestAblehnenUID release]; svTestAblehnenUID = nil;
+            BOOL drei = [self dreiDFensterOffenFuer: v];
+            NSLog( @"%@ 22: nach Drop B (abgelehnt): maxMovieIndex %d (erwartet 1), gestapelt %@ (erwartet nein), Serie '%@' (erwartet '%@'), 3D-Fenster offen %@ (erwartet nein), postprocessed %@ (erwartet nein), keine Meldung (sonst stuende der Lauf)", P,
+                  [v maxMovieIndex], [self istGestapelt: v] ? @"NOCH" : @"nein", [[v currentSeries] name], euB.name, drei ? @"JA" : @"nein", [v postprocessed] ? @"JA" : @"nein");
+            if( euRef2) [v loadSelectedSeries: euRef2 rightClick: NO];
+            NSLog( @"%@ 22a: Bezugsserie '%@' wieder geladen", P, [[v currentSeries] name]);
+            [euRef2 release]; [euA release]; [euB release]; euRef2 = euA = euB = nil;
+            // weiter mit Schritt 17 (Paket FE): erst nach diesem Schritt ist das MPR aus Schritt 16 wirklich frei,
+            // vorher lehnt Horos jeden Serienwechsel ab ("changeImageData not possible with other post-processing windows")
+        }
+    }
+    else if( schritt == 17)
+    {
+        SekhmetStapel *st = nil;
+        NSString *(^chips)( void) = ^NSString*( void) {
+            SekhmetStapel *s = [self stapelVon: v];
+            NSMutableArray *c = [NSMutableArray array];
+            for( NSNumber *k in [self sichtbar: s]) [c addObject: s->namen[ k.intValue]];
+            return [NSString stringWithFormat: @"%lu geladen [%@]", (unsigned long) s.count, [c componentsJoinedByString: @", "]];
+        };
+        // SekhVet Paket FE, Fall des Inhabers: Bezugsserie "Native bone", dann "Soft tissue" im Auswahlfenster — ohne und mit MPR
+        {
+            NSArray *ffGemerkt = [[[[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetOverlayDeselectedKey] copy] autorelease];
+            void (^warte)( double) = ^( double s) { [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: s]]; };
+            DicomSeries *(^serieNamens)( NSString*) = ^DicomSeries*( NSString *name) {
+                for( DicomSeries *k in [self kandidatenFuerViewer: v]) if( [[self kurznameFuer: [self infoFuerSerie: k]] isEqualToString: name]) return k;
+                return (DicomSeries*) nil;
+            };
+            NSArray *(^knoepfe)( SEL) = ^NSArray*( SEL a) {
+                NSMutableArray *r = [NSMutableArray array];
+                NSView *wurzel = [[[self auswahlVon: v] contentViewController] view];
+                NSMutableArray *s = [NSMutableArray array]; if( wurzel) [s addObject: wurzel];
+                while( s.count) { NSView *x = s[ 0]; [s removeObjectAtIndex: 0]; [s addObjectsFromArray: x.subviews]; if( [x isKindOfClass: [NSButton class]] && [(NSButton*) x action] == a) [r addObject: x]; }
+                return r;
+            };
+            NSButton *(^haken)( DicomSeries*) = ^NSButton*( DicomSeries *s) {
+                for( NSButton *b in knoepfe( @selector(serienKnopf:))) if( [[(NSArray*) objc_getAssociatedObject( b, &SekhmetAuswahlZielKey) firstObject] isEqual: s]) return b;
+                return (NSButton*) nil;
+            };
+            NSButton *(^gruppe)( NSString*) = ^NSButton*( NSString *praefix) {
+                for( NSButton *b in knoepfe( @selector(gruppeKnopf:))) if( [[b title] hasPrefix: praefix]) return b;
+                return (NSButton*) nil;
+            };
+            void (^oeffneAuswahl)( void) = ^{
+                for( NSToolbarItem *it in [[v toolbar] items])
+                    if( [[it itemIdentifier] isEqualToString: SekhmetOverlayToolbarItemIdentifier] && [[it view] isKindOfClass: [NSSegmentedControl class]])
+                        [self zeigeAuswahl: v an: (NSSegmentedControl*) [it view] segment: [[self sichtbar: [self stapelVon: v]] count] ausMPR: NO];
+                warte( 0.5);
+            };
+            BOOL (^offen)( void) = ^BOOL( void) { return [[self auswahlVon: v] isShown]; };
+            DicomSeries *nb = serieNamens( @"Native bone"), *cb = serieNamens( @"Contrast bone"), *na = serieNamens( @"Native"), *co = serieNamens( @"Contrast");
+            [[self auswahlVon: v] close];
+            [self beende: v];
+            warte( 0.5);
+            if( nb && cb && na && co)
+            {
+                [v loadSelectedSeries: nb rightClick: NO];
+                for( int q = 0; q < 30 && ([[v currentSeries] isEqual: nb] == NO || [v isEverythingLoaded] == NO); q++) warte( 0.5);
+                NSLog( @"%@ FF0: im Fenster '%@' (erwartet '%@')", P, [[v currentSeries] name], nb.name);
+                [self staple: @[ na, co, cb] inViewer: v meldung: NULL];
+                st = [self stapelVon: v];
+                oeffneAuswahl();
+                NSButton *weich = gruppe( @"Soft tissue");
+                NSString *weichTitel = [[[weich title] copy] autorelease];
+                [weich performClick: nil];
+                warte( 0.8);
+                st = [self stapelVon: v];
+                NSLog( @"%@ FF1: Bezug '%@'; '%@' geklickt -> %@ (erwartet [Native, Contrast]), Bezug aus %@ (erwartet JA), Auswahlfenster offen %@ (erwartet JA), im Fenster %ld sichtbar %@", P, st->namen[ 0], weichTitel ?: @"KEIN KNOPF", chips(),
+                      [st->aus[ 0] boolValue] ? @"JA" : @"NEIN", offen() ? @"JA" : @"NEIN", (long) [v curMovieIndex], [[self sichtbar: st] containsObject: @( [v curMovieIndex])] ? @"JA" : @"NEIN");
+                // Haken der Serie im Fenster weg, dann wieder an: Fenster bleibt offen
+                DicomSeries *imFenster = [self serieMitUID: st->serienUIDs[ [v curMovieIndex]] viewer: v];
+                [haken( imFenster) performClick: nil]; warte( 0.5);
+                BOOL o1 = offen(); NSString *c1 = chips();
+                [haken( imFenster) performClick: nil]; warte( 0.5);
+                NSLog( @"%@ FF2: Serie im Fenster ab -> offen %@ %@, wieder an -> offen %@ %@ (erwartet JA/JA)", P, o1 ? @"JA" : @"NEIN", c1, offen() ? @"JA" : @"NEIN", chips());
+                // nicht geladene Serie anhaken (ohne MPR): Stapel 2 -> 3, Fenster bleibt offen
+                [[self auswahlVon: v] close]; warte( 0.3);
+                [self beende: v]; warte( 0.3);
+                [self staple: @[ cb] inViewer: v meldung: NULL];
+                oeffneAuswahl();
+                [haken( na) performClick: nil]; warte( 0.8);
+                NSLog( @"%@ FF3: nicht geladene 'Native' angehakt -> %@ (erwartet 3 geladen), Auswahlfenster offen %@ (erwartet JA)", P, chips(), offen() ? @"JA" : @"NEIN");
+                // mit offenem MPR: Stapel [Native bone, Contrast bone], "Soft tissue" -> verzoegert gestapelt, Bezug bleibt aus, Fenster wieder offen
+                [[self auswahlVon: v] close]; warte( 0.3);
+                [self beende: v]; warte( 0.3);
+                [self staple: @[ cb] inViewer: v meldung: NULL];
+                [v mprViewer: nil]; warte( 3.0);
+                oeffneAuswahl();
+                BOOL vorMPR = offen();
+                [gruppe( @"Soft tissue") performClick: nil];
+                warte( 4.0);
+                st = [self stapelVon: v];
+                MPRController *ffMpr = [self mprFuer: v];
+                NSLog( @"%@ FF4: mit MPR '%@' geklickt (Fenster vorher offen %@) -> %@ (erwartet [Native, Contrast], 4 geladen), Bezug aus %@ (erwartet JA), MPR wieder offen %@ mit %d Serien auf Eintrag %d sichtbar %@, Auswahlfenster wieder offen %@ (erwartet JA)", P,
+                      weichTitel, vorMPR ? @"JA" : @"NEIN", chips(), [st->aus[ 0] boolValue] ? @"JA" : @"NEIN", ffMpr ? @"JA" : @"NEIN", ffMpr ? ffMpr.maxMovieIndex + 1 : 0, ffMpr ? ffMpr.curMovieIndex : -1,
+                      ffMpr && [[self sichtbar: st] containsObject: @( ffMpr.curMovieIndex)] ? @"JA" : @"NEIN", offen() ? @"JA" : @"NEIN");
+                [[self auswahlVon: v] close]; warte( 0.3);
+                if( ffMpr) { [[ffMpr window] performClose: nil]; warte( 1.0); }
+                [self beende: v]; warte( 0.3);
+                // SekhVet Paket FU (Inhaber 30.11.): MPR so schmal, dass Overlay unter "More" liegt; ▾ dort; Haken per echtem Mausklick
+                {
+                    // wie die App-Schleife: Ereignisse holen und zustellen (runUntilDate stellt keine geposteten Mausereignisse zu)
+                    void (^pumpe)( double) = ^( double s) {
+                        NSDate *bis = [NSDate dateWithTimeIntervalSinceNow: s];
+                        while( [bis timeIntervalSinceNow] > 0)
+                        {
+                            NSEvent *e = [NSApp nextEventMatchingMask: NSEventMaskAny untilDate: [NSDate dateWithTimeIntervalSinceNow: 0.05] inMode: NSDefaultRunLoopMode dequeue: YES];
+                            if( e) [NSApp sendEvent: e];
+                        }
+                    };
+                    NSSegmentedControl *(^streifenKnopf)( NSWindow*) = ^NSSegmentedControl*( NSWindow *mw) {
+                        for( NSToolbarItem *it in [[mw toolbar] items])
+                            if( [[it itemIdentifier] isEqualToString: @"SekhmetMPROverlay"] && [[it view] isKindOfClass: [NSSegmentedControl class]]) return (NSSegmentedControl*) [it view];
+                        return (NSSegmentedControl*) nil;
+                    };
+                    [self staple: @[ cb] inViewer: v meldung: NULL];
+                    [v mprViewer: nil]; pumpe( 3.0);
+                    MPRController *fm = [self mprFuer: v];
+                    NSWindow *mw = [fm window];
+                    NSRect mwAlt = [mw frame];
+                    [mw setFrame: NSMakeRect( NSMinX( mwAlt), NSMinY( mwAlt), 640, NSHeight( mwAlt)) display: YES]; pumpe( 1.5);
+                    // FU2 zuerst: Leiste schliesst -> Auswahlfenster zu (nicht nur versteckt)
+                    [SekhmetToolbarMore toggleForWindow: mw]; pumpe( 0.5);
+                    NSSegmentedControl *mseg = streifenKnopf( mw);
+                    BOOL imStreifen = [[[mseg window] className] isEqualToString: @"SekhmetToolbarMoreStripPanel"];
+                    [self zeigeAuswahl: v an: mseg segment: [[self sichtbar: [self stapelVon: v]] count] ausMPR: YES]; pumpe( 0.5);
+                    BOOL o0 = offen();
+                    [SekhmetToolbarMore close]; pumpe( 0.5);
+                    NSLog( @"%@ FU2: ▾ in der More-Leiste %@ (erwartet JA), Auswahl offen %@ (erwartet JA), Leiste zu -> Auswahl noch offen %@ (erwartet NEIN)", P, imStreifen ? @"JA" : @"NEIN", o0 ? @"JA" : @"NEIN", offen() ? @"JA" : @"NEIN");
+                    if( offen()) { [[self auswahlVon: v] close]; pumpe( 0.3); }
+                    // FU1: Leiste + Auswahl wieder offen, echter Klick auf den Haken "Native" (nicht geladen) -> dritte Serie
+                    [SekhmetToolbarMore toggleForWindow: mw]; pumpe( 0.5);
+                    mseg = streifenKnopf( mw);
+                    [self zeigeAuswahl: v an: mseg segment: [[self sichtbar: [self stapelVon: v]] count] ausMPR: YES]; pumpe( 0.5);
+                    NSButton *h = haken( na);
+                    NSWindow *pw = [h window];
+                    BOOL amStreifen = pw && [pw parentWindow] == [mseg window];
+                    NSString *vorher = chips();
+                    if( h && pw)
+                    {
+                        NSPoint pt = [h convertPoint: NSMakePoint( NSMidX( [h bounds]), NSMidY( [h bounds])) toView: nil];
+                        for( int q = 0; q < 2; q++)
+                        {
+                            NSEventType typ = q == 0 ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp;
+                            [NSApp postEvent: [NSEvent mouseEventWithType: typ location: pt modifierFlags: 0 timestamp: [[NSProcessInfo processInfo] systemUptime] windowNumber: [pw windowNumber]
+                                                                  context: nil eventNumber: 0 clickCount: 1 pressure: typ == NSEventTypeLeftMouseDown ? 1 : 0] atStart: NO];
+                        }
+                    }
+                    pumpe( 5.0);
+                    st = [self stapelVon: v];
+                    MPRController *fm2 = [self mprFuer: v];
+                    NSLog( @"%@ FU1: Haken 'Native' %@, Auswahl haengt an der Leiste %@ (erwartet JA); Klick -> vorher %@, nachher %@ (erwartet 3 geladen), MPR wieder offen %@ mit %d Serien, Auswahl wieder offen %@ (erwartet JA)", P,
+                          h ? @"gefunden" : @"FEHLT", amStreifen ? @"JA" : @"NEIN", vorher, chips(), fm2 ? @"JA" : @"NEIN", fm2 ? fm2.maxMovieIndex + 1 : 0, offen() ? @"JA" : @"NEIN");
+                    [SekhmetToolbarMore close];
+                    [[self auswahlVon: v] close]; pumpe( 0.3);
+                    if( fm2) { [[fm2 window] performClose: nil]; pumpe( 1.0); }
+                    [self beende: v]; pumpe( 0.3);
+                }
+            }
+            else NSLog( @"%@ FF: Serien nicht gefunden (Native bone %@, Contrast bone %@, Native %@, Contrast %@)", P, nb.name, cb.name, na.name, co.name);
+            if( ffGemerkt) [[NSUserDefaults standardUserDefaults] setObject: ffGemerkt forKey: SekhmetOverlayDeselectedKey];
+            else [[NSUserDefaults standardUserDefaults] removeObjectForKey: SekhmetOverlayDeselectedKey];
+        }
+        (void) st;
         NSLog( @"%@: fertig", P);
         [v release]; v = nil;
         return;
@@ -2652,12 +3442,13 @@ static NSString *svDAKameras( NSArray *a, NSArray *b)
     NSString *P = @"SekhVet MPR-Overlay-E2E";
     @try
     {
+    if( schritt == 0 && [self debugSchliesseStartdialog: P]) { [self performSelector: _cmd withObject: nil afterDelay: 30]; return; }   // Paket FE
     if( schritt == 0)
     {
         for( ViewerController *x in [ViewerController getDisplayed2DViewers])
             if( v == nil && [[x pixList] count] >= 10 && [[[x currentSeries] modality] isEqualToString: @"CT"]) v = [x retain];
         if( v == nil) { NSLog( @"%@: kein CT-Viewer offen", P); return; }
-        if( [v isEverythingLoaded] == NO) { [v release]; v = nil; [self performSelector: _cmd withObject: nil afterDelay: 3]; return; }
+        if( [v isEverythingLoaded] == NO) { NSLog( @"%@: warte auf Laden '%@'", P, [[v currentSeries] name]); [v release]; v = nil; [self performSelector: _cmd withObject: nil afterDelay: 3]; return; }
         NSMutableArray *o = [NSMutableArray array];
         for( DicomSeries *s in [self vorschlagFuerViewer: v]) if( s != [v currentSeries]) [o addObject: s];
         if( o.count < 2) { NSLog( @"%@: weniger als zwei weitere Serien im Vorschlag (%lu)", P, (unsigned long) o.count); return; }
@@ -2758,6 +3549,203 @@ static NSString *svDAKameras( NSArray *a, NSArray *b)
         [[m window] close];
         NSLog( @"%@: fertig", P);
         schritt = 5;
+    }
+    }
+    @catch( NSException *x) { NSLog( @"%@: Ausnahme %@", P, x); }
+}
+
+// SekhVet Diagnose (08.11.2026, Inhaber: "im Overlay-Modus verpixeln die Bilder beim Scrollen ein wenig"):
+// SEKHVET_OVERLAY_SCHAERFE_TEST=1 -- oeffnet das MPR der nativen WT-Serie ohne Overlay, blaettert mit echten
+// Mausrad-Ereignissen und protokolliert je Ereignis Bildgroesse, LOD und Rechenzeit; danach dasselbe mit Overlay.
+static int sfSchritt = 0, sfZaehler = 0;
+static ViewerController *sfViewer = nil;
+static NSString *sfEtikett = nil;
+
++ (double) sfFeinheit:(DCMPix*) p
+{
+    if( p == nil || p.fImage == NULL || p.isRGB) return -1;
+    long w = p.pwidth, h = p.pheight; double s = 0, s2 = 0; long n = 0;
+    for( long y = 1; y < h - 1; y++) for( long x = 1; x < w - 1; x++)
+    {
+        float *c = p.fImage + y * w + x;
+        if( !(c[0] > -500)) continue;
+        double l = 4 * c[0] - c[-1] - c[1] - c[-w] - c[w];
+        if( !isfinite( l)) continue;
+        s += l; s2 += l * l; n++;
+    }
+    if( n < 10) return -1;
+    double m = s / n;
+    return sqrt( MAX( 0, s2 / n - m * m));
+}
+
++ (NSString*) sfZustand:(MPRController*) m
+{
+    NSMutableArray *a = [NSMutableArray array];
+    for( int i = 0; i < 3; i++)
+    {
+        MPRDCMView *v = [m sekhmetView: i];
+        DCMPix *p = v.curDCM;
+        [a addObject: [NSString stringWithFormat: @"v%d %ldx%ld (Ansicht %.0fx%.0f) LOD %.2f vrLOD %.2f lowRes %.2f px %.3f Feinheit %.1f", i, p ? p.pwidth : 0, p ? p.pheight : 0, v.frame.size.width, v.frame.size.height, v.LOD, [v.vrView LOD], v.vrView.lowResLODFactor, p ? p.pixelSpacingX : 0, [self sfFeinheit: p]]];
+    }
+    return [NSString stringWithFormat: @"lowLOD %d movie %d/%d Platte %.2f mm Modus %d | %@", (int) m.lowLOD, (int) m.curMovieIndex, (int) m.maxMovieIndex + 1, [m getClippingRangeThicknessInMm], (int) m.clippingRangeMode, [a componentsJoinedByString: @" | "]];
+}
+
++ (void) sfRad:(NSNumber*) richtung
+{
+    MPRController *m = [self mprFuer: sfViewer];
+    if( m == nil) { NSLog( @"SekhVet Schaerfe %@: MPR weg", sfEtikett); return; }
+    CGEventRef ce = CGEventCreateScrollWheelEvent( NULL, kCGScrollEventUnitLine, 1, [richtung intValue]);
+    NSEvent *e = [NSEvent eventWithCGEvent: ce];
+    CFRelease( ce);
+    MPRDCMView *v = m.mprView1;
+    NSDate *t0 = [NSDate date];
+    [v scrollWheel: e];
+    double dt = -[t0 timeIntervalSinceNow] * 1000;
+    DCMPix *p = v.curDCM;
+    NSLog( @"SekhVet Schaerfe %@ Rad %d: %.0f ms, v0 %ldx%ld LOD %.2f vrLOD %.2f lowLOD %d Feinheit %.1f", sfEtikett, ++sfZaehler, dt, p.pwidth, p.pheight, v.LOD, [v.vrView LOD], (int) m.lowLOD, [self sfFeinheit: p]);
+}
+
++ (void) sfBlaettere:(NSString*) etikett
+{
+    [sfEtikett release]; sfEtikett = [etikett retain];
+    sfZaehler = 0;
+    for( int k = 0; k < 12; k++)
+        [self performSelector: @selector(sfRad:) withObject: @( k < 6 ? -1 : 1) afterDelay: 0.06 * k inModes: @[ NSRunLoopCommonModes]];
+}
+
+// Saves what the view shows (PNG at view size) and the computed float image (raw float32) under /tmp/sv-schaerfe.
+// Prefix "alt" = run with SEKHVET_LOWRES_ALT (fix in setCurMovieIndex: off, behaves like build 209), otherwise "neu".
++ (void) sfBild:(DCMView*) v name:(NSString*) n
+{
+    if( v == nil) return;
+    NSString *dir = @"/tmp/sv-schaerfe";
+    [[NSFileManager defaultManager] createDirectoryAtPath: dir withIntermediateDirectories: YES attributes: nil error: nil];
+    NSString *vor = sekhvetTesthaken( "SEKHVET_LOWRES_ALT") ? @"alt" : @"neu";
+    NSString *basis = [dir stringByAppendingPathComponent: [NSString stringWithFormat: @"%@-%@", vor, n]];
+    NSImage *im = [v nsimage: NO];
+    NSBitmapImageRep *rep = im ? [NSBitmapImageRep imageRepWithData: [im TIFFRepresentation]] : nil;
+    [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: [basis stringByAppendingString: @".png"] atomically: YES];
+    DCMPix *p = v.curDCM;
+    if( p && p.fImage && p.isRGB == NO)
+        [[NSData dataWithBytes: p.fImage length: p.pwidth * p.pheight * sizeof( float)] writeToFile: [basis stringByAppendingFormat: @"-%ldx%ld.f32", p.pwidth, p.pheight] atomically: YES];
+    float wl = 0, ww = 0; [v getWLWW: &wl :&ww];
+    NSLog( @"SekhVet Schaerfe Bild %@-%@: png %.0fx%.0f, pix %ldx%ld px %.3f mm, scale %.2f, WL %.0f WW %.0f", vor, n, rep.pixelsWide * 1.0, rep.pixelsHigh * 1.0, p.pwidth, p.pheight, p.pixelSpacingX, v.scaleValue, wl, ww);
+}
+
++ (void) debugSchaerfe
+{
+    NSString *P = @"SekhVet Schaerfe";
+    @try
+    {
+    if( sfSchritt == 0)
+    {
+        for( ViewerController *x in [ViewerController getDisplayed2DViewers])
+            if( sfViewer == nil && [[[x currentSeries] name] rangeOfString: @"WT nativ"].location != NSNotFound) sfViewer = [x retain];
+        for( ViewerController *x in [ViewerController getDisplayed2DViewers])
+            if( sfViewer == nil && [[[x currentSeries] name] rangeOfString: @"WT"].location != NSNotFound) sfViewer = [x retain];
+        static int sfVersuche = 0;
+        static BOOL sfSelbstGeoeffnet = NO;
+        if( sfViewer == nil && sfVersuche >= 2 && sfSelbstGeoeffnet == NO)
+        {
+            // XML-RPC DisplayStudy did not open WT nativ (it sometimes opens nothing or only KF): open it from the database
+            sfSelbstGeoeffnet = YES;
+            NSString *pid = sekhvetTesthaken( "SEKHVET_SCHAERFE_PID") ? @(sekhvetTesthaken( "SEKHVET_SCHAERFE_PID")) : @"651";
+            NSArray *studien = [[[BrowserController currentBrowser] database] objectsForEntity: @"Study" predicate: [NSPredicate predicateWithFormat: @"patientID == %@", pid]];
+            DicomSeries *wt = nil;
+            for( DicomStudy *st in studien) for( DicomSeries *se in [st imageSeries]) if( wt == nil && [se.name rangeOfString: @"WT nativ"].location != NSNotFound) wt = se;
+            NSLog( @"%@: oeffne selbst '%@' (Studien mit PatientID %@: %lu)", P, wt.name, pid, (unsigned long) studien.count);
+            if( wt) [[BrowserController currentBrowser] loadSeries: wt : nil : NO keyImagesOnly: NO];
+        }
+        if( sfViewer == nil && ++sfVersuche < 20) { NSLog( @"%@: warte auf Viewer (%d)", P, sfVersuche); [self performSelector: _cmd withObject: nil afterDelay: 3]; return; }
+        if( sfViewer == nil) { NSLog( @"%@: kein Viewer mit WT nativ, offen: %@", P, [[ViewerController getDisplayed2DViewers] valueForKeyPath: @"currentSeries.name"]); return; }
+        if( [sfViewer isEverythingLoaded] == NO) { [self performSelector: _cmd withObject: nil afterDelay: 3]; return; }
+        DCMView *iv = [sfViewer imageView];
+        NSLog( @"%@ 0: 2D '%@' %lu Bilder, Bild %ldx%ld, scale %.2f, softwareInterpolation %d, NOINTERPOLATION %d", P, [[sfViewer currentSeries] name], (unsigned long) [[sfViewer pixList] count], iv.curDCM.pwidth, iv.curDCM.pheight, iv.scaleValue, (int) [iv softwareInterpolation], (int) [[NSUserDefaults standardUserDefaults] boolForKey: @"NOINTERPOLATION"]);
+        [self sfBild: iv name: @"2d-ohne"];
+        [sfViewer mprViewer: nil];
+        sfSchritt = 1; [self performSelector: _cmd withObject: nil afterDelay: 12]; return;
+    }
+    MPRController *m = [self mprFuer: sfViewer];
+    if( sfSchritt == 1)
+    {
+        if( m == nil) { NSLog( @"%@ 1: MPR nicht offen", P); return; }
+        NSLog( @"%@ 1 OHNE Overlay, Ruhebild: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr1-ohne-ruhe"];
+        [self sfBlaettere: @"OHNE"];
+        sfSchritt = 2; [self performSelector: _cmd withObject: nil afterDelay: 2.5]; return;
+    }
+    if( sfSchritt == 2)
+    {
+        NSLog( @"%@ 2 OHNE Overlay, 1,8 s nach dem Blaettern: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr2-ohne-nachblaettern"];
+        [[m window] performClose: nil];
+        sfSchritt = 3; [self performSelector: _cmd withObject: nil afterDelay: 4]; return;
+    }
+    if( sfSchritt == 3)
+    {
+        NSMutableArray *o = [NSMutableArray array];
+        for( DicomSeries *s in [self vorschlagFuerViewer: sfViewer]) if( s != [sfViewer currentSeries]) [o addObject: s];
+        NSString *msg = nil;
+        BOOL ok = [self staple: o inViewer: sfViewer meldung: &msg];
+        NSLog( @"%@ 3: gestapelt %d, Serien %d (%@), Meldung %@", P, (int) ok, [sfViewer maxMovieIndex], [[o valueForKey: @"name"] componentsJoinedByString: @" | "], msg ?: @"-");
+        [sfViewer mprViewer: nil];
+        sfSchritt = 4; [self performSelector: _cmd withObject: nil afterDelay: 15]; return;
+    }
+    if( sfSchritt == 4)
+    {
+        if( m == nil) { NSLog( @"%@ 4: MPR nicht offen", P); return; }
+        NSLog( @"%@ 4 MIT Overlay, Ruhebild: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr4-mit-s1-ruhe"];
+        [self sfBlaettere: @"MIT"];
+        sfSchritt = 5; [self performSelector: _cmd withObject: nil afterDelay: 2.5]; return;
+    }
+    if( sfSchritt == 5)
+    {
+        NSLog( @"%@ 5 MIT Overlay, 1,8 s nach dem Blaettern: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr5-mit-s1-nachblaettern"];
+        m.curMovieIndex = 1;
+        sfSchritt = 6; [self performSelector: _cmd withObject: nil afterDelay: 3]; return;
+    }
+    if( sfSchritt == 6)
+    {
+        NSLog( @"%@ 6 MIT Overlay, Serie 2, Ruhebild: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr6-mit-s2-ruhe"];
+        [self sfBlaettere: @"MIT-S2"];
+        sfSchritt = 7; [self performSelector: _cmd withObject: nil afterDelay: 2.5]; return;
+    }
+    if( sfSchritt == 7)
+    {
+        NSLog( @"%@ 7 MIT Overlay, Serie 2, nach dem Blaettern: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr7-mit-s2-nachblaettern"];
+        m.curMovieIndex = 0;
+        sfSchritt = 8; [self performSelector: _cmd withObject: nil afterDelay: 3]; return;
+    }
+    if( sfSchritt == 8)
+    {
+        NSLog( @"%@ 8 MIT Overlay, zurueck auf Serie 1, Ruhebild: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr8-mit-s1zurueck-ruhe"];
+        [self sfBlaettere: @"MIT-S1"];
+        sfSchritt = 9; [self performSelector: _cmd withObject: nil afterDelay: 2.5]; return;
+    }
+    if( sfSchritt == 9)
+    {
+        NSLog( @"%@ 9 MIT Overlay, Serie 1, nach dem Blaettern: %@", P, [self sfZustand: m]);
+        [self sfBild: m.mprView1 name: @"mpr9-mit-s1zurueck-nachblaettern"];
+        [[m window] performClose: nil];
+        sfSchritt = 10; [self performSelector: _cmd withObject: nil afterDelay: 4]; return;
+    }
+    if( sfSchritt == 10)
+    {
+        [self sfBild: [sfViewer imageView] name: @"2d-mit-s1"];
+        [sfViewer setMovieIndex: 1];
+        sfSchritt = 11; [self performSelector: _cmd withObject: nil afterDelay: 2]; return;
+    }
+    if( sfSchritt == 11)
+    {
+        [self sfBild: [sfViewer imageView] name: @"2d-mit-s2"];
+        [sfViewer setMovieIndex: 0];
+        NSLog( @"%@: fertig", P);
+        sfSchritt = 12;
     }
     }
     @catch( NSException *x) { NSLog( @"%@: Ausnahme %@", P, x); }

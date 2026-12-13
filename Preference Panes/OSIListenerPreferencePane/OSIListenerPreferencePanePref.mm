@@ -51,6 +51,7 @@
 #include <arpa/inet.h>
 
 #import "url.h"
+#import <objc/message.h> // SekhVet Paket GD
 
 //char *GetPrivateIP()
 //{
@@ -132,8 +133,85 @@
 	[super dealloc];
 }
 
+// SekhVet Paket GD: hide the switches of the servers a release build does not have (XML-RPC, database sharing)
+// together with the controls that depend on them; asks the app, the pane bundle is built without its flags.
+static void sekhvetHideLegacyServerControls( NSView *view)
+{
+    for( NSView *sub in [view subviews])
+    {
+        for( NSString *binding in @[NSValueBinding, NSEnabledBinding])
+        {
+            NSString *keyPath = [[sub infoForBinding: binding] objectForKey: NSObservedKeyPathKey];
+            for( NSString *key in @[@"values.httpXMLRPCServer", @"values.bonjourSharing"])
+                if( [keyPath isEqualToString: key] || [keyPath isEqualToString: [key stringByAppendingString: @"Port"]])
+                    [sub setHidden: YES];
+        }
+        sekhvetHideLegacyServerControls( sub);
+    }
+}
+
+// SekhVet Paket GH (08.12.): close the gap the hidden switches leave. In a box whose content has hidden
+// controls, the visible ones move together to the top and bottom margins of the box, the box shrinks from below,
+// and the whole pane gets shorter by the same amount (the preferences window takes its height from the pane).
+// Assumes the visible controls of a box form one block (true for "Other options": hidden rows on top and below).
+static CGFloat sekhvetCompactBox( NSBox *box)
+{
+    NSView *cv = [box contentView];
+    CGFloat allMin = CGFLOAT_MAX, allMax = -CGFLOAT_MAX, visMin = CGFLOAT_MAX, visMax = -CGFLOAT_MAX;
+    BOOL anyHidden = NO;
+    for( NSView *v in [cv subviews])
+    {
+        NSRect f = [v frame];
+        allMin = MIN( allMin, NSMinY( f)); allMax = MAX( allMax, NSMaxY( f));
+        if( [v isHidden]) anyHidden = YES;
+        else { visMin = MIN( visMin, NSMinY( f)); visMax = MAX( visMax, NSMaxY( f)); }
+    }
+    if( anyHidden == NO || visMax < visMin) return 0;
+    CGFloat drop = visMin - allMin, shrink = (allMax - visMax) + drop;
+    if( shrink < 1) return 0;
+    NSArray *subs = [NSArray arrayWithArray: [cv subviews]];
+    NSMutableArray *ziele = [NSMutableArray arrayWithCapacity: subs.count];   // final frames in the shrunken box
+    for( NSView *v in subs) { NSRect f = [v frame]; f.origin.y -= drop; [ziele addObject: [NSValue valueWithRect: f]]; }
+    NSRect bf = [box frame];
+    bf.origin.y += shrink; bf.size.height -= shrink;   // top edge stays
+    [box setFrame: bf];
+    [box layoutSubtreeIfNeeded];   // NSBox resizes its content view in the layout pass; let that happen first,
+    for( NSUInteger i = 0; i < subs.count; i++)   // then place the controls, so the pass cannot shift them a second time
+        [[subs objectAtIndex: i] setFrame: [[ziele objectAtIndex: i] rectValue]];
+    return shrink;
+}
+
+static void sekhvetCompactPane( NSView *main)
+{
+    CGFloat total = 0;
+    for( NSView *v in [NSArray arrayWithArray: [main subviews]])
+    {
+        if( [v isKindOfClass: [NSBox class]] == NO) continue;
+        CGFloat oldBottom = NSMinY( [v frame]);
+        CGFloat s = sekhvetCompactBox( (NSBox*) v);
+        if( s <= 0) continue;
+        for( NSView *w in [main subviews])   // whatever lies below the box moves up with its lower edge
+            if( w != v && NSMaxY( [w frame]) <= oldBottom + 0.5) { NSRect f = [w frame]; f.origin.y += s; [w setFrame: f]; }
+        total += s;
+    }
+    if( total < 1) return;
+    BOOL ar = [main autoresizesSubviews];
+    [main setAutoresizesSubviews: NO];
+    NSRect mf = [main frame]; mf.size.height -= total; [main setFrame: mf];
+    for( NSView *w in [main subviews]) { NSRect f = [w frame]; f.origin.y -= total; [w setFrame: f]; }   // keep the distance from the top
+    [main setAutoresizesSubviews: ar];
+}
+
 - (void) mainViewDidLoad
 {
+	Class app = NSClassFromString( @"AppController");
+	SEL allowed = NSSelectorFromString( @"sekhvetLegacyServersAllowed");
+	if( app && [app respondsToSelector: allowed] && ((BOOL (*)(id, SEL)) objc_msgSend)( app, allowed) == NO)
+	{
+		sekhvetHideLegacyServerControls( [self mainView]);
+		sekhvetCompactPane( [self mainView]); // SekhVet Paket GH
+	}
+
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	
 	if( [defaults integerForKey:@"DICOMTimeout"] < 1)

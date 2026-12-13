@@ -742,7 +742,7 @@ static NSRecursiveLock *dbModifyLock = nil;
             BOOL isMainDB = self.managedObjectContext.persistentStoreCoordinator == BrowserController.currentBrowser.database.managedObjectContext.persistentStoreCoordinator;
             
             // Report
-            NSString *zippedFile = @"/tmp/zippedReport.zip";
+            NSString *zippedFile = [NSTemporaryDirectory() stringByAppendingPathComponent: @"zippedReport.zip"]; // SekhVet Paket GD: private temp folder, not /tmp
             BOOL needToArchive = NO;
             NSString *dstPath = nil;
             DicomImage *reportImage = [self reportImage];

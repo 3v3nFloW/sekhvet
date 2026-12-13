@@ -41,6 +41,7 @@
 #import "NSWindow+N2.h"
 #import <Security/Security.h>
 #import "PreferencesWindowController.h"
+#import "SekhmetTesthaken.h" // SekhVet Paket GH: test hook
 #import "N2AdaptiveBox.h"
 #import "AppController.h"
 #import "BrowserController.h"
@@ -392,6 +393,7 @@ static const NSMutableArray* pluginPanes = [[NSMutableArray alloc] init];
 	[self addPaneWithResourceNamed:@"OSIListenerPreferencePanePref" inBundle:bundle withTitle:NSLocalizedString(@"Listener", @"Panel in preferences window") image:[NSImage imageNamed:@"Network"] toGroupWithName:name];
 	[self addPaneWithResourceNamed:@"OSILocationsPreferencePanePref" inBundle:bundle withTitle:NSLocalizedString(@"Locations", @"Panel in preferences window") image:[NSImage imageNamed:@"AccountPreferences"] toGroupWithName:name];
 	[self addPaneWithResourceNamed:@"OSIAutoroutingPreferencePanePref" inBundle:bundle withTitle:NSLocalizedString(@"Routing", @"Panel in preferences window") image:[NSImage imageNamed:@"route"] toGroupWithName:name];
+	if( [AppController sekhvetLegacyServersAllowed]) // SekhVet Paket GD: no web portal in a release build
 	[self addPaneWithResourceNamed:@"OSIWebSharingPreferencePanePref" inBundle:bundle withTitle:NSLocalizedString(@"Web Server", @"Panel in preferences window") image:[NSImage imageNamed:@"Safari"] toGroupWithName:name];
     [self addPaneWithResourceNamed:@"OSIPACSOnDemandPreferencePane" inBundle:bundle withTitle:NSLocalizedString(@"On-Demand", @"Panel in preferences window") image:[NSImage imageNamed:@"Cloud"] toGroupWithName:name];
 	
@@ -620,6 +622,27 @@ static const NSMutableArray* pluginPanes = [[NSMutableArray alloc] init];
 	[[NSUserDefaults standardUserDefaults] setObject: [[NSUserDefaults standardUserDefaults] stringForKey: @"DEFAULT_DATABASELOCATIONURL"] forKey: @"DATABASELOCATIONURL"];
 	[[BrowserController currentBrowser] resetToLocalDatabase];
 }
+
+#if SEKHVET_TESTHAKEN
+// SekhVet Paket GH: SEKHVET_LISTENER_PANE_PNG=<path> -- loads the Listener pane as the preferences window does and
+// draws its view into a PNG (no screen access needed), logs the pane height and the frames of the boxes.
++ (void) sekhvetDebugRenderListenerPane
+{
+    const char *out = sekhvetTesthaken( "SEKHVET_LISTENER_PANE_PNG");
+    if( out == NULL) return;
+    NSPreferencePane *pane = [[[NSClassFromString( @"OSIListenerPreferencePanePref") alloc] initWithBundle: [NSBundle mainBundle]] autorelease];
+    [pane loadMainView];
+    NSView *v = [pane mainView];
+    NSLog( @"SekhVet Listener-Pane: Hoehe %.0f", NSHeight( [v frame]));
+    for( NSView *b in [v subviews])
+        if( [b isKindOfClass: [NSBox class]])
+            NSLog( @"SekhVet Listener-Pane: Box \"%@\" y=%.0f h=%.0f", [(NSBox*) b title], NSMinY( [b frame]), NSHeight( [b frame]));
+    NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect: [v bounds]];
+    [v cacheDisplayInRect: [v bounds] toBitmapImageRep: rep];
+    BOOL ok = [[rep representationUsingType: NSBitmapImageFileTypePNG properties: @{}] writeToFile: [NSString stringWithUTF8String: out] atomically: YES];
+    NSLog( @"SekhVet Listener-Pane: PNG %s %@", out, ok ? @"geschrieben" : @"FEHLER");
+}
+#endif
 
 @end
 

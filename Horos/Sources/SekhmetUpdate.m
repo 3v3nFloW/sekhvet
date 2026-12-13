@@ -4,6 +4,7 @@
 
 #import "SekhmetUpdate.h"
 #import "SekhmetTesthaken.h"
+#import <objc/message.h>   // SekhVet Paket GE
 
 #define SEKHMET_RELEASES @"https://api.github.com/repos/3v3nFloW/sekhvet/releases"
 // SekhVet Paket CS: the only addresses the update dialog may open in the browser
@@ -24,6 +25,13 @@ static NSInteger ersteZahl( NSString *s, NSString *muster)
 static NSInteger eigenerBuild( void)
 {
     return [[[NSBundle mainBundle] objectForInfoDictionaryKey: @"CFBundleVersion"] integerValue];
+}
+
+// SekhVet Paket ET: the running version ("1.1.3"), compared when a release carries no build number
+static NSString* eigeneVersion( void)
+{
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey: @"CFBundleShortVersionString"];
+    return [v isKindOfClass: [NSString class]] ? v : @"";
 }
 
 // SekhVet Paket CS: the GitHub answer is untrusted input -- every field is type-checked before use.
@@ -72,13 +80,47 @@ static BOOL kommtInFrage( id r, BOOL betas)
 
 + (NSInteger) buildAusName:(NSString*) dmgName tag:(NSString*) tag
 {
-    NSInteger b = ersteZahl( dmgName, @"build[-_ ]?([0-9]+)");
+    NSInteger b = ersteZahl( dmgName, @"(?<![a-z])build[-_ ]?([0-9]+)");   // 1.2 review: not inside a word ("rebuild2" is no build 2)
     // "v1.0-beta.117"; ein "v1.0" ohne DMG-Nummer zaehlt nicht.
     // SekhVet Paket CS: a plain version tag ("v1.1", "v2.0") carries no build number at all -- its last
     // component used to be read as build 1 resp. 0, so "v1.0" was skipped only because it ends in 0.
-    if( b == 0 && tag.length && [tag rangeOfString: @"^v?[0-9]+(\\.[0-9]+)?$" options: NSRegularExpressionSearch | NSCaseInsensitiveSearch].location == NSNotFound)
+    // SekhVet Paket ET: also with three or more components ("v1.1.3") -- read as build 3, the 1.1.3
+    // release (DMG without "build<N>") was reported as "up-to-date" to every older build.
+    if( b == 0 && tag.length && [self versionAusTag: tag] == nil)
         b = ersteZahl( tag, @"[.-]([0-9]+)$");
     return b;
+}
+
+// SekhVet Paket ET: "v1.1.3" / "1.2" -> "1.1.3" / "1.2"; anything else (betas, build suffixes) -> nil.
++ (NSString*) versionAusTag:(NSString*) tag
+{
+    NSString *t = text( tag);
+    if( t.length == 0 || [t rangeOfString: @"^v?[0-9]+(\\.[0-9]+)*$" options: NSRegularExpressionSearch | NSCaseInsensitiveSearch].location == NSNotFound) return nil;
+    return [t hasPrefix: @"v"] || [t hasPrefix: @"V"] ? [t substringFromIndex: 1] : t;
+}
+
+// SekhVet Paket ET: numerically per component, missing components count as 0 ("1.10" > "1.9", "1.1" == "1.1.0").
++ (NSComparisonResult) vergleicheVersion:(NSString*) a mit:(NSString*) b
+{
+    NSArray *x = [text( a) ?: @"" componentsSeparatedByString: @"."], *y = [text( b) ?: @"" componentsSeparatedByString: @"."];
+    for( NSUInteger i = 0; i < MAX( x.count, y.count); i++)
+    {
+        NSInteger p = i < x.count ? [x[i] integerValue] : 0, q = i < y.count ? [y[i] integerValue] : 0;
+        if( p != q) return p < q ? NSOrderedAscending : NSOrderedDescending;
+    }
+    return NSOrderedSame;
+}
+
+// SekhVet Paket ET: the build number decides when the release carries one; otherwise its version tag is
+// compared with the running version (CFBundleShortVersionString). Without either, nothing is newer.
++ (BOOL) angebot:(NSDictionary*) angebot istNeuerAlsBuild:(NSInteger) hier version:(NSString*) hierVersion
+{
+    if( ![angebot isKindOfClass: [NSDictionary class]]) return NO;
+    NSInteger neu = [angebot[@"build"] isKindOfClass: [NSNumber class]] ? [angebot[@"build"] integerValue] : 0;
+    if( neu > 0) return neu > hier;
+    NSString *v = text( angebot[@"version"]);
+    if( v.length == 0 || [self versionAusTag: hierVersion] == nil) return NO;
+    return [self vergleicheVersion: v mit: [self versionAusTag: hierVersion]] == NSOrderedDescending;
 }
 
 + (NSDictionary*) angebotAus:(id) json betas:(BOOL) betas
@@ -94,12 +136,13 @@ static BOOL kommtInFrage( id r, BOOL betas)
 
         NSString *tag = text( r[@"tag_name"]) ?: @"";
         NSInteger build = [self buildAusName: text( dmg[@"name"]) tag: tag];
-        if( build <= 0) continue;
+        NSString *version = [self versionAusTag: tag];   // SekhVet Paket ET: "v1.1.3" without build number is comparable by version
+        if( build <= 0 && version == nil) continue;
 
         NSString *name = text( r[@"name"]).length ? text( r[@"name"]) : tag;
         NSString *notizen = text( r[@"body"]) ?: @"";
         // SekhVet Paket CS: both links are restricted to the SekhVet repository on github.com
-        return @{ @"build": @(build), @"dmg": [self sichereAdresse: dmg[@"browser_download_url"]], @"name": name, @"seite": [self sichereAdresse: r[@"html_url"]], @"notizen": notizen};
+        return @{ @"build": @(MAX( build, 0)), @"version": version ?: @"", @"dmg": [self sichereAdresse: dmg[@"browser_download_url"]], @"name": name, @"seite": [self sichereAdresse: r[@"html_url"]], @"notizen": notizen};
     }
     return nil;
 }
@@ -119,7 +162,7 @@ static BOOL kommtInFrage( id r, BOOL betas)
         NSDictionary *dmg = dmgAsset( r);
         if( dmg == nil) continue;
         NSString *tag = text( r[@"tag_name"]) ?: @"";
-        if( [self buildAusName: text( dmg[@"name"]) tag: tag] > 0) return nil;   // das neueste ist vergleichbar
+        if( [self buildAusName: text( dmg[@"name"]) tag: tag] > 0 || [self versionAusTag: tag]) return nil;   // das neueste ist vergleichbar (Build oder Version, Paket ET)
         NSString *name = text( r[@"name"]).length ? text( r[@"name"]) : tag;
         return @{ @"name": name.length ? name : @"SekhVet", @"seite": [self sichereAdresse: r[@"html_url"]]};
     }
@@ -143,6 +186,10 @@ static BOOL kommtInFrage( id r, BOOL betas)
     if( !ausdruecklich)
     {
         if( ![d boolForKey: @"CheckHorosUpdates"]) return;
+        // SekhVet Paket GE: the clinic updates its Macs itself. Looked up at run time so that this file stays standalone (update-test.sh).
+        Class einst = NSClassFromString( @"SekhmetEinstellungen");
+        SEL frage = NSSelectorFromString( @"klinikSchaltetUpdatePruefungAus");
+        if( [einst respondsToSelector: frage] && ((BOOL (*)( id, SEL)) objc_msgSend)( einst, frage)) return;
         NSDate *zuletzt = [d objectForKey: @"SekhmetUpdateLetztePruefung"];
         if( [zuletzt isKindOfClass: [NSDate class]] && -[zuletzt timeIntervalSinceNow] < SEKHMET_UPDATE_ABSTAND) return;
     }
@@ -187,9 +234,10 @@ static BOOL kommtInFrage( id r, BOOL betas)
 
             NSDictionary *angebot = keinStabiles ? nil : [self angebotAus: json betas: betas];
             NSInteger neu = [angebot[@"build"] integerValue], hier = eigenerBuild();
-            NSLog( @"SekhVet update check: this build %ld, offered %ld", (long) hier, (long) neu);
+            NSString *neuVersion = text( angebot[@"version"]) ?: @"", *hierVersion = eigeneVersion();
+            NSLog( @"SekhVet update check: this build %ld (version %@), offered build %ld (version %@)", (long) hier, hierVersion, (long) neu, neuVersion);
 
-            if( angebot == nil || neu <= hier)
+            if( ![self angebot: angebot istNeuerAlsBuild: hier version: hierVersion])   // SekhVet Paket ET: build, else version
             {
                 if( ausdruecklich)
                 {
@@ -213,7 +261,8 @@ static BOOL kommtInFrage( id r, BOOL betas)
                 return;
             }
 
-            if( !ausdruecklich && [d integerForKey: @"SekhmetUpdateUebersprungen"] == neu) return;
+            if( !ausdruecklich && neu > 0 && [d integerForKey: @"SekhmetUpdateUebersprungen"] == neu) return;
+            if( !ausdruecklich && neu <= 0 && [[d stringForKey: @"SekhmetUpdateUebersprungeneVersion"] isEqualToString: neuVersion]) return;   // SekhVet Paket ET
 
             [self zeigeAngebot: angebot hier: hier];
         });
@@ -228,8 +277,12 @@ static BOOL kommtInFrage( id r, BOOL betas)
 
     NSAlert *a = [[[NSAlert alloc] init] autorelease];
     a.messageText = [NSString stringWithFormat: NSLocalizedString( @"%@ is available", nil), angebot[@"name"]];
-    a.informativeText = [NSString stringWithFormat: NSLocalizedString( @"You are using build %ld; the new version is build %ld.\n\nSekhVet does not update itself. “Download” opens your web browser, which downloads the disk image (.dmg) from GitHub. Install it by hand: quit SekhVet, open the downloaded disk image and drag SekhVet onto the Applications folder, replacing the old version. Your database and settings stay as they are.%@%@", nil),
-                         (long) hier, (long) [angebot[@"build"] integerValue], notizen.length ? @"\n\n" : @"", notizen];
+    // SekhVet Paket ET: a release without build number is announced by its version
+    NSInteger neu = [angebot[@"build"] integerValue];
+    NSString *stand = neu > 0 ? [NSString stringWithFormat: NSLocalizedString( @"You are using build %ld; the new version is build %ld.", nil), (long) hier, (long) neu]
+                              : [NSString stringWithFormat: NSLocalizedString( @"You are using version %@ (build %ld); the new version is %@.", nil), eigeneVersion(), (long) hier, text( angebot[@"version"]) ?: @""];
+    a.informativeText = [NSString stringWithFormat: NSLocalizedString( @"%@\n\nSekhVet does not update itself. “Download” opens your web browser, which downloads the disk image (.dmg) from GitHub. Install it by hand: quit SekhVet, open the downloaded disk image and drag SekhVet onto the Applications folder, replacing the old version. Your database and settings stay as they are.%@%@", nil),
+                         stand, notizen.length ? @"\n\n" : @"", notizen];
     [a addButtonWithTitle: NSLocalizedString( @"Download", nil)];
     [a addButtonWithTitle: NSLocalizedString( @"Release Notes", nil)];
     [a addButtonWithTitle: NSLocalizedString( @"Later", nil)];
@@ -239,7 +292,10 @@ static BOOL kommtInFrage( id r, BOOL betas)
     NSModalResponse r = [a runModal];
 
     if( a.suppressionButton.state == NSControlStateValueOn)
-        [[NSUserDefaults standardUserDefaults] setInteger: [angebot[@"build"] integerValue] forKey: @"SekhmetUpdateUebersprungen"];
+    {
+        if( neu > 0) [[NSUserDefaults standardUserDefaults] setInteger: neu forKey: @"SekhmetUpdateUebersprungen"];
+        else [[NSUserDefaults standardUserDefaults] setObject: text( angebot[@"version"]) ?: @"" forKey: @"SekhmetUpdateUebersprungeneVersion"];   // SekhVet Paket ET
+    }
 
     // SekhVet Paket CS: checked again at the point of use -- only the SekhVet repository on github.com
     if( r == NSAlertFirstButtonReturn)

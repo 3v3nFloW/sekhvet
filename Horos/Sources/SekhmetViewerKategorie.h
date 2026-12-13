@@ -22,11 +22,9 @@ extern NSString* const SekhmetNorbergToolbarItemIdentifier;  // „SekhmetNorber
 extern NSString* const SekhmetDIToolbarItemIdentifier;  // „SekhmetDI" — Distraktionsindex (PennHIP), Paket BD
 extern NSString* const SekhmetMPRSwapToolbarItemIdentifier;  // „SekhmetMPRSwap" — Double MPR tauschen, Paket BW-2 (auch im MPR-Fenster)
 extern NSString* const SekhmetScreenAreaToolbarItemIdentifier;  // „SekhmetScreenArea" — Bildschirmflaeche
-extern NSString* const SekhmetReportPilotViewerToolbarItemIdentifier;  // "SekhmetReportPilotViewer" - privat: offene Studie an ReportPilot
 
 @interface ViewerController (SekhVet)
 - (IBAction) sekhmetShow3DPointTool:(id) sender;
-- (IBAction) sekhmetReportPilotViewer:(id) sender; // privat: offene Studie an ReportPilot
 - (void) sekhmetUpdatePresetPopup;
 - (void) sekhmetBorrowUSCalibration:(NSArray*) pixListArray; // SekhVet Paket BH
 - (IBAction) sekhmetSpineTool:(id) sender;

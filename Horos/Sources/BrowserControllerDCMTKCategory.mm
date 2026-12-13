@@ -123,7 +123,7 @@ static NSString *uniqueSync = @"uniqueSync";
         NSString *tmpWADOFile = nil;
         @synchronized( uniqueSync)
         {
-            tmpWADOFile = [NSString stringWithFormat: @"/tmp/wado-recompress-%d.dcm", uniqueID++];
+            tmpWADOFile = [NSTemporaryDirectory() stringByAppendingPathComponent: [NSString stringWithFormat: @"wado-recompress-%d.dcm", uniqueID++]]; // SekhVet Paket GD
         }
         
 		[[NSFileManager defaultManager] removeItemAtPath: tmpWADOFile  error: nil];

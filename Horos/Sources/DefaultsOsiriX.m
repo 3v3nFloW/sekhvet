@@ -919,6 +919,7 @@ static NSHost *currentHost = nil;
 	[defaultValues setObject: @"12" forKey: @"SekhmetMPRLineZone"];   // SekhVet: Fadenkreuz-Linienzone px
 	[defaultValues setObject: @"1" forKey: @"SekhmetMPRStaticCursor"]; // SekhVet: im MPR nur der Pfeil-Cursor
 	[defaultValues setObject: @"1" forKey: @"SekhmetTile3DWindows"];
+	[defaultValues setObject: @"1" forKey: @"SekhmetSnapZones3D"]; // SekhVet Paket FX: Einrastzonen beim Ziehen eines MPR-Fensters, 0 Off, 1 Automatic (Vorgabe, pausiert neben Magnet & Co.), 2 Always
 	[defaultValues setObject: @"3" forKey: @"SekhmetMPRThickSlabMode"]; // SekhVet Paket AG: 1 MIP, 2 minIP, 3 Mean
 	[defaultValues setObject: [NSDictionary dictionary] forKey: @"SekhmetScreenAreas"];
 	[defaultValues setObject: [NSDictionary dictionary] forKey: @"SekhmetScreenAreaRects"];

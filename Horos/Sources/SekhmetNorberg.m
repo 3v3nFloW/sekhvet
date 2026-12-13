@@ -2,6 +2,7 @@
  SekhVet — Norberg Angle and Distraction Index. See header.
  ============================================================================*/
 
+#import "SekhmetSymbolFarben.h" // SekhVet Paket FV-3: Farbtupfer
 #import "SekhmetNorberg.h"
 #import "ROI.h"
 #import "DCMView.h"
@@ -273,56 +274,64 @@ static void sekhmetGripOntoRim( ROI *head, ROI *grip, ROI *other, int side, floa
     [self placeDIInViewer: [ViewerController frontMostDisplayed2DViewer]];
 }
 
-+ (NSImage*) toolbarIcon
++ (NSImage*) toolbarIcon   // SekhVet Paket FV-3: Winkelboegen gelb (Messwert)
 {
     static NSImage *icon = nil;
     if( icon) return icon;
-    icon = [[NSImage alloc] initWithSize: NSMakeSize( 32, 32)];
-    [icon lockFocus];
-    [[NSColor blackColor] set];
-    NSBezierPath *bp = [NSBezierPath bezierPath];
-    [bp setLineWidth: 2.0];
-    // two femoral heads
-    [bp appendBezierPathWithOvalInRect: NSMakeRect( 2.5, 8.5, 11, 11)];
-    [bp appendBezierPathWithOvalInRect: NSMakeRect( 18.5, 8.5, 11, 11)];
-    [bp stroke];
-    // centre line (dashed) and both arms to the rims
-    NSBezierPath *ln = [NSBezierPath bezierPath];
-    [ln setLineWidth: 1.5];
-    CGFloat dash[ 2] = { 2.5, 2.0 };
-    [ln setLineDash: dash count: 2 phase: 0];
-    [ln moveToPoint: NSMakePoint( 8, 14)]; [ln lineToPoint: NSMakePoint( 24, 14)];
-    [ln stroke];
-    NSBezierPath *arm = [NSBezierPath bezierPath];
-    [arm setLineWidth: 2.0];
-    [arm moveToPoint: NSMakePoint( 8, 14)];  [arm lineToPoint: NSMakePoint( 4.5, 29)];
-    [arm moveToPoint: NSMakePoint( 24, 14)]; [arm lineToPoint: NSMakePoint( 27.5, 29)];
-    [arm stroke];
-    // angle arcs
-    NSBezierPath *arc = [NSBezierPath bezierPath];
-    [arc setLineWidth: 1.5];
-    [arc appendBezierPathWithArcWithCenter: NSMakePoint( 8, 14) radius: 7 startAngle: 0 endAngle: 103];
-    [arc stroke];
-    NSBezierPath *arc2 = [NSBezierPath bezierPath];
-    [arc2 setLineWidth: 1.5];
-    [arc2 appendBezierPathWithArcWithCenter: NSMakePoint( 24, 14) radius: 7 startAngle: 77 endAngle: 180];
-    [arc2 stroke];
-    [icon unlockFocus];
-    [icon setTemplate: YES];
+    icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL( NSRect rect) {
+        [SekhmetSymbolGrau() set];
+        NSBezierPath *bp = [NSBezierPath bezierPath];
+        [bp setLineWidth: 2.0];
+        // two femoral heads
+        [bp appendBezierPathWithOvalInRect: NSMakeRect( 2.5, 8.5, 11, 11)];
+        [bp appendBezierPathWithOvalInRect: NSMakeRect( 18.5, 8.5, 11, 11)];
+        [bp stroke];
+        // centre line (dashed) and both arms to the rims
+        NSBezierPath *ln = [NSBezierPath bezierPath];
+        [ln setLineWidth: 1.5];
+        CGFloat dash[ 2] = { 2.5, 2.0 };
+        [ln setLineDash: dash count: 2 phase: 0];
+        [ln moveToPoint: NSMakePoint( 8, 14)]; [ln lineToPoint: NSMakePoint( 24, 14)];
+        [ln stroke];
+        NSBezierPath *arm = [NSBezierPath bezierPath];
+        [arm setLineWidth: 2.0];
+        [arm moveToPoint: NSMakePoint( 8, 14)];  [arm lineToPoint: NSMakePoint( 4.5, 29)];
+        [arm moveToPoint: NSMakePoint( 24, 14)]; [arm lineToPoint: NSMakePoint( 27.5, 29)];
+        [arm stroke];
+        // angle arcs
+        [SekhmetSymbolGelb() set];
+        NSBezierPath *arc = [NSBezierPath bezierPath];
+        [arc setLineWidth: 2.0];
+        [arc appendBezierPathWithArcWithCenter: NSMakePoint( 8, 14) radius: 7 startAngle: 0 endAngle: 103];
+        [arc stroke];
+        NSBezierPath *arc2 = [NSBezierPath bezierPath];
+        [arc2 setLineWidth: 2.0];
+        [arc2 appendBezierPathWithArcWithCenter: NSMakePoint( 24, 14) radius: 7 startAngle: 77 endAngle: 180];
+        [arc2 stroke];
+        return YES;
+    }] retain];
     return icon;
 }
 
 // Paket BD: two heads, each with the acetabular centre (dot) displaced medially and a dashed line centre -> dot
-static void sekhmetDrawDIIconBody( void)
+static void sekhmetDrawDIIconBody( void)   // SekhVet Paket FV-3: Strecke Kopfmitte -> Pfannenmitte gelb (Messwert)
 {
-    [[NSColor blackColor] set];
+    [SekhmetSymbolGrau() set];
     NSBezierPath *bp = [NSBezierPath bezierPath];
     [bp setLineWidth: 2.0];
     [bp appendBezierPathWithOvalInRect: NSMakeRect( 2.5, 8.5, 11, 11)];
     [bp appendBezierPathWithOvalInRect: NSMakeRect( 18.5, 8.5, 11, 11)];
     [bp stroke];
+    NSBezierPath *ctr = [NSBezierPath bezierPath];
+    [ctr setLineWidth: 1.5];
+    [ctr moveToPoint: NSMakePoint( 6, 14)];  [ctr lineToPoint: NSMakePoint( 10, 14)];
+    [ctr moveToPoint: NSMakePoint( 8, 12)];  [ctr lineToPoint: NSMakePoint( 8, 16)];
+    [ctr moveToPoint: NSMakePoint( 22, 14)]; [ctr lineToPoint: NSMakePoint( 26, 14)];
+    [ctr moveToPoint: NSMakePoint( 24, 12)]; [ctr lineToPoint: NSMakePoint( 24, 16)];
+    [ctr stroke];
+    [SekhmetSymbolGelb() set];
     NSBezierPath *ln = [NSBezierPath bezierPath];
-    [ln setLineWidth: 1.5];
+    [ln setLineWidth: 1.8];
     CGFloat dash[ 2] = { 2.0, 1.5 };
     [ln setLineDash: dash count: 2 phase: 0];
     [ln moveToPoint: NSMakePoint( 8, 14)];  [ln lineToPoint: NSMakePoint( 13.5, 17)];
@@ -332,29 +341,21 @@ static void sekhmetDrawDIIconBody( void)
     [dots appendBezierPathWithOvalInRect: NSMakeRect( 12, 15.5, 3, 3)];
     [dots appendBezierPathWithOvalInRect: NSMakeRect( 17, 15.5, 3, 3)];
     [dots fill];
-    NSBezierPath *ctr = [NSBezierPath bezierPath];
-    [ctr setLineWidth: 1.5];
-    [ctr moveToPoint: NSMakePoint( 6, 14)];  [ctr lineToPoint: NSMakePoint( 10, 14)];
-    [ctr moveToPoint: NSMakePoint( 8, 12)];  [ctr lineToPoint: NSMakePoint( 8, 16)];
-    [ctr moveToPoint: NSMakePoint( 22, 14)]; [ctr lineToPoint: NSMakePoint( 26, 14)];
-    [ctr moveToPoint: NSMakePoint( 24, 12)]; [ctr lineToPoint: NSMakePoint( 24, 16)];
-    [ctr stroke];
 }
 
 + (NSImage*) toolbarDIIcon
 {
     static NSImage *icon = nil;
     if( icon) return icon;
-    icon = [[NSImage alloc] initWithSize: NSMakeSize( 32, 32)];
-    [icon lockFocus];
-    sekhmetDrawDIIconBody();
-    // "DI" above the heads
-    NSDictionary *attr = [NSDictionary dictionaryWithObjectsAndKeys: [NSFont boldSystemFontOfSize: 9], NSFontAttributeName, [NSColor blackColor], NSForegroundColorAttributeName, nil];
-    NSString *t = @"DI";
-    NSSize ts = [t sizeWithAttributes: attr];
-    [t drawAtPoint: NSMakePoint( 16 - ts.width / 2, 21) withAttributes: attr];
-    [icon unlockFocus];
-    [icon setTemplate: YES];
+    icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL( NSRect rect) {
+        sekhmetDrawDIIconBody();
+        // "DI" above the heads
+        NSDictionary *attr = [NSDictionary dictionaryWithObjectsAndKeys: [NSFont boldSystemFontOfSize: 9], NSFontAttributeName, SekhmetSymbolGrau(), NSForegroundColorAttributeName, nil];
+        NSString *t = @"DI";
+        NSSize ts = [t sizeWithAttributes: attr];
+        [t drawAtPoint: NSMakePoint( 16 - ts.width / 2, 21) withAttributes: attr];
+        return YES;
+    }] retain];
     return icon;
 }
 

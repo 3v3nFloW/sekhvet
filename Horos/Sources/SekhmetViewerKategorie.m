@@ -24,6 +24,7 @@
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ
 #import "SekhmetMessNavigator.h" // SekhVet Paket DO
 #import "SekhmetToolbarMore.h" // SekhVet Paket EP
+#import "SekhmetScreenshot.h" // SekhVet Paket FV
 #import "DCMPix.h"
 #import <objc/runtime.h>
 
@@ -33,21 +34,8 @@ NSString* const SekhmetNorbergToolbarItemIdentifier = @"SekhmetNorberg";
 NSString* const SekhmetDIToolbarItemIdentifier = @"SekhmetDI";
 NSString* const SekhmetMPRSwapToolbarItemIdentifier = @"SekhmetMPRSwap"; // SekhVet Paket BW-2
 NSString* const SekhmetScreenAreaToolbarItemIdentifier = @"SekhmetScreenArea";
-NSString* const SekhmetReportPilotViewerToolbarItemIdentifier = @"SekhmetReportPilotViewer"; // privat, nur mit Einstellung SekhVetReportPilot
-
-// Linkbau steht im Datenbankfenster (BrowserController.m), hier nur benutzt
-@interface BrowserController (SekhmetReportPilot)
-+ (BOOL) sekhmetReportPilotAktiv;
-+ (BOOL) sekhmetReportPilotOeffnen:(DicomStudy*) studie;
-@end
 
 @implementation ViewerController (SekhVet)
-
-// Privat (03.10.2026): die Studie, die in diesem Viewer offen ist, an ReportPilot -- ohne erst ins Datenbankfenster zu wechseln.
-- (IBAction) sekhmetReportPilotViewer:(id) sender
-{
-    if( [BrowserController sekhmetReportPilotOeffnen: [self currentStudy]] == NO) NSBeep();
-}
 
 // Sekhmet: Werkzeug "Punkt in anderen Serien zeigen" (OsiriX-MD-Toolbar); Klick ins Bild ruft DCMView sync3DPosition
 - (IBAction) sekhmetShow3DPointTool:(id) sender
@@ -146,13 +134,17 @@ NSString* const SekhmetReportPilotViewerToolbarItemIdentifier = @"SekhmetReportP
         [toolbar insertItemWithItemIdentifier: wanted[ w] atIndex: idx];
     }
     for( int w = 0; w < kCount; w++) [ud setBool: YES forKey: key[ w]];
-    // privat: ReportPilot einmalig ans Ende (nur wo die Einstellung gesetzt und ReportPilot installiert ist)
-    if( [BrowserController sekhmetReportPilotAktiv] && [ud boolForKey: @"SekhmetReportPilotViewerToolbarInserted"] == NO)
+    // SekhVet Paket FV: Screenshot hinter "Export" (sonst hinter "Delete All", sonst ans Ende), einmalig
+    if( [ud boolForKey: @"SekhmetScreenshotToolbarInserted"] == NO)
     {
-        BOOL present = NO;
-        for( NSToolbarItem *it in [toolbar items]) if( [[it itemIdentifier] isEqualToString: SekhmetReportPilotViewerToolbarItemIdentifier]) present = YES;
-        if( present == NO) [toolbar insertItemWithItemIdentifier: SekhmetReportPilotViewerToolbarItemIdentifier atIndex: [[toolbar items] count]];
-        [ud setBool: YES forKey: @"SekhmetReportPilotViewerToolbarInserted"];
+        NSArray *ids = [[toolbar items] valueForKey: @"itemIdentifier"];
+        if( [ids containsObject: SekhmetScreenshotToolbarItemIdentifier] == NO)
+        {
+            NSUInteger i = [ids indexOfObject: @"Export.icns"];
+            if( i == NSNotFound) i = [ids indexOfObject: SekhmetMessLoeschenToolbarItemIdentifier];
+            [toolbar insertItemWithItemIdentifier: SekhmetScreenshotToolbarItemIdentifier atIndex: i == NSNotFound ? [ids count] : i + 1];
+        }
+        [ud setBool: YES forKey: @"SekhmetScreenshotToolbarInserted"];
     }
     [SekhmetToolbarMore ensureItemInToolbar: toolbar defaultsKey: @"SekhmetToolbarMoreInserted"]; // SekhVet Paket EP: "More" einmalig ganz links
 }

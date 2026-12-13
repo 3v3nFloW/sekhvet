@@ -8,7 +8,9 @@
 // (jede Pruefsumme), erst dann umbenannt.
 
 #import "SekhmetArchivExport.h"
+#import "SekhmetZipWriter.h" // SekhVet Paket FI: interface moved to its own header
 #import "SekhmetTesthaken.h"
+#import "SekhmetZipPfad.h"   // SekhVet 1.2: ZIP names with [ ] * ?
 #import "BrowserController.h"
 #import "DicomDatabase.h"
 #import "DicomStudy.h"
@@ -47,18 +49,7 @@ static void sekhmetDosTime( NSDate *date, uint16_t *t, uint16_t *d)
     *d = (uint16_t) (((y - 1980) << 9) | ([c month] << 5) | [c day]);
 }
 
-@interface SekhmetZipWriter : NSObject
-{
-    NSFileHandle *fh;
-    NSMutableData *central;
-    uint64_t offset, count;
-    BOOL useDeflate;
-}
-- (id) initWithPath:(NSString*) path deflate:(BOOL) d;
-// 1 = geschrieben, 0 = Quelle fehlt (uebersprungen, nichts geschrieben), -1 = Fehler (Archiv unbrauchbar), -2 = abgebrochen
-- (int) addFile:(NSString*) src name:(NSString*) name cancel:(BOOL*) cancel;
-- (BOOL) finish;
-@end
+
 
 @implementation SekhmetZipWriter
 
@@ -559,9 +550,23 @@ static long long sekhmetFree( NSString *path)
 + (BOOL) verifyZip:(NSString*) zip entries:(NSUInteger) expected found:(NSUInteger*) found cancel:(BOOL*) cancel
 {
     NSData *d = nil;
+    NSString *zipAufraeumen = nil;
+    NSString *zipArg = sekhmetZipOhneMuster( zip, &zipAufraeumen);   // else "[HD]" checks a ZIP beside it, not this one
+    BOOL ok = [self verifyZipArg: zipArg entries: expected found: found cancel: cancel];
+    if( zipAufraeumen) [[NSFileManager defaultManager] removeItemAtPath: zipAufraeumen error: NULL];
+    return ok;
+}
+
++ (BOOL) verifyZipArg:(NSString*) zip entries:(NSUInteger) expected found:(NSUInteger*) found cancel:(BOOL*) cancel
+{
+    NSData *d = nil;
     if( sekhmetRun( @"/usr/bin/zipinfo", @[ @"-1", zip], nil, &d, cancel) != 0) return NO;
-    NSUInteger n = 0;
-    for( NSString *l in [[[[NSString alloc] initWithData: d encoding: NSUTF8StringEncoding] autorelease] componentsSeparatedByString: @"\n"]) if( l.length) n++;
+    // count the lines on the bytes: zipinfo does not always print valid UTF-8 (umlauts in a UTF-8 locale come out broken,
+    // in the C locale as "?") -- decoding the whole text then gave nil and 0 entries (Paket FM, 20.11.2026)
+    NSUInteger n = 0, start = 0, len = [d length];
+    const char *b = [d bytes];
+    for( NSUInteger i = 0; i <= len; i++)
+        if( i == len || b[i] == '\n') { if( i > start && !(i - start == 1 && b[start] == '\r')) n++; start = i + 1; }
     if( found) *found = n;
     if( n != expected) return NO;
     return sekhmetRun( @"/usr/bin/unzip", @[ @"-tqq", zip], nil, NULL, cancel) == 0;

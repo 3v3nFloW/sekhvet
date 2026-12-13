@@ -5942,9 +5942,9 @@ void erase_outside_circle(char *buf, int width, int height, int cx, int cy, int 
         
         @try
         {
-            [[NSFileManager defaultManager] confirmDirectoryAtPath:@"/tmp/dicomsr_sekhvet/"];
+            [[NSFileManager defaultManager] confirmDirectoryAtPath:[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"]];
             
-            NSString *htmlpath = [[@"/tmp/dicomsr_sekhvet/" stringByAppendingPathComponent:self.srcFile.lastPathComponent] stringByAppendingPathExtension: @"xml"];
+            NSString *htmlpath = [[[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"] stringByAppendingPathComponent:self.srcFile.lastPathComponent] stringByAppendingPathExtension: @"xml"];
             
             if( [[NSFileManager defaultManager] fileExistsAtPath: htmlpath] == NO)
             {

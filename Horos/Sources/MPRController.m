@@ -43,6 +43,7 @@
 #import "SekhmetUeberlagerung.h" // SekhVet Paket DA: Overlay-Knopf im MPR
 #import "SekhmetMPRKategorie.h" // SekhVet Stufe 6c: die sekhmet*-Methoden dieser Klasse
 #import "SekhmetToolbarMore.h" // SekhVet Paket EP
+#import "SekhmetTesthaken.h"
 #import "Point3D.h"
 #import "Camera.h"
 #import "AppController.h"
@@ -59,6 +60,7 @@
 #import "N2OpenGLViewWithSplitsWindow.h"
 #import "DicomDatabase.h"
 #import "PluginManager.h"
+#import "SekhmetScreenshot.h" // SekhVet Paket FV
 
 extern short intersect3D_2Planes( float *Pn1, float *Pv1, float *Pn2, float *Pv2, float *u, float *iP);
 static float deg2rad = M_PI/180.0; 
@@ -3009,6 +3011,7 @@ static float deg2rad = M_PI/180.0;
             if( haveOverlay == NO) [toolbar insertItemWithItemIdentifier: @"SekhmetMPROverlay" atIndex: (swapIdx >= 0) ? swapIdx + 1 : [[toolbar items] count]];
             [ud setBool: YES forKey: @"SekhmetMPROverlayToolbarInsertedMPR"];
         }
+        [self sekhmetScreenshotInMPRLeiste]; // SekhVet Paket FV
         [SekhmetToolbarMore ensureItemInToolbar: toolbar defaultsKey: @"SekhmetToolbarMoreInsertedMPR"]; // SekhVet Paket EP: "More" einmalig ganz links
     }
 	[[self window] setShowsToolbarButton: NO];
@@ -3086,6 +3089,10 @@ static float deg2rad = M_PI/180.0;
         [toolbarItem setView: pb];
         [toolbarItem setMinSize: NSMakeSize( 150, 22)];
         [toolbarItem setMaxSize: NSMakeSize( 150, 22)];
+    }
+    else if ([itemIdent isEqualToString: SekhmetScreenshotToolbarItemIdentifier]) // SekhVet Paket FV: Screenshot mit Messwerten, auch im MPR
+    {
+        [SekhmetScreenshot konfiguriereToolbarItem: toolbarItem viewer: self];
     }
     else if ([itemIdent isEqualToString: @"SekhmetSpine"]) // Sekhmet: Wirbel-Labels
     {
@@ -3316,9 +3323,25 @@ static float deg2rad = M_PI/180.0;
 	return toolbarItem;
 }
 
+// SekhVet Paket FV: "Screenshot" einmalig hinter "Export" (sonst ans Ende); nimmt der Benutzer ihn heraus, bleibt er weg
+- (void) sekhmetScreenshotInMPRLeiste
+{
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    if( [ud boolForKey: @"SekhmetScreenshotToolbarInsertedMPR"]) return;
+    NSToolbar *tb = [[self window] toolbar];
+    if( tb == nil) return;
+    NSArray *ids = [[tb items] valueForKey: @"itemIdentifier"];
+    if( [ids containsObject: SekhmetScreenshotToolbarItemIdentifier] == NO)
+    {
+        NSUInteger i = [ids indexOfObject: @"Export.icns"];
+        [tb insertItemWithItemIdentifier: SekhmetScreenshotToolbarItemIdentifier atIndex: i == NSNotFound ? [ids count] : i + 1];
+    }
+    [ud setBool: YES forKey: @"SekhmetScreenshotToolbarInsertedMPR"];
+}
+
 - (NSArray *) toolbarDefaultItemIdentifiers: (NSToolbar *) toolbar
 {
-		return [NSArray arrayWithObjects: SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbThickSlab", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", NSToolbarFlexibleSpaceItemIdentifier, @"ViewsPosition", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisShowHide", @"MousePositionShowHide", nil]; // SekhVet Paket CS: Horos' "syncZoomLevel" left the DEFAULT set - "SekhmetZoomSync" switches the same default; it stays available in Customize Toolbar
+		return [NSArray arrayWithObjects: SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbThickSlab", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", NSToolbarFlexibleSpaceItemIdentifier, @"ViewsPosition", @"Reset.pdf", @"Export.icns", SekhmetScreenshotToolbarItemIdentifier, @"BestRendering.pdf", @"QTExport.pdf", @"AxisShowHide", @"MousePositionShowHide", nil]; // SekhVet Paket FV: Screenshot; Paket CS: Horos' "syncZoomLevel" left the DEFAULT set - "SekhmetZoomSync" switches the same default; it stays available in Customize Toolbar
 }
 
 - (NSArray *) toolbarAllowedItemIdentifiers: (NSToolbar *) toolbar
@@ -3327,7 +3350,7 @@ static float deg2rad = M_PI/180.0;
 											NSToolbarFlexibleSpaceItemIdentifier,
 											NSToolbarSpaceItemIdentifier,
 											NSToolbarSeparatorItemIdentifier,
-											SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbLOD", @"tbThickSlab", @"tbBlending", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", @"tbMovie", @"Reset.pdf", @"Export.icns", @"BestRendering.pdf", @"QTExport.pdf", @"AxisColors", @"AxisShowHide", @"MousePositionShowHide", @"syncZoomLevel", @"ViewsPosition", nil];
+											SekhmetToolbarMoreItemIdentifier, @"tbTools", @"tbWLWW", @"tbLOD", @"tbThickSlab", @"tbBlending", @"tbShading", @"SekhmetVetPreset", @"SekhmetMPRConv", @"SekhmetMPRSync", @"SekhmetZoomSync", @"SekhmetWLWWSync", @"SekhmetMPRSwap", @"SekhmetMPROverlay", @"SekhmetSpine", @"tbMovie", @"Reset.pdf", @"Export.icns", SekhmetScreenshotToolbarItemIdentifier, @"BestRendering.pdf", @"QTExport.pdf", @"AxisColors", @"AxisShowHide", @"MousePositionShowHide", @"syncZoomLevel", @"ViewsPosition", nil];
     for (id key in [PluginManager plugins])
     {
         if ([[[PluginManager plugins] objectForKey:key] respondsToSelector:@selector(toolbarAllowedIdentifiersForViewer:)])
@@ -3513,6 +3536,18 @@ static float deg2rad = M_PI/180.0;
 	[fusedViewer2D setMovieIndex: curMovieIndex];
 	
 	[hiddenVRController setMovieFrame: m];
+	
+	// SekhVet (08.11.2026): the movie switch rebuilds the volume mapper (VRView movieChangeSource: -> instantiateEngine: 0),
+	// which sets lowResLODFactor to 1.5 for good. setClippingRangeThickness: had chosen 1.0 for thin slabs (<= 3 mm);
+	// without it every overlaid/4D series rendered at 2/3 resolution while scrolling and right after the switch
+	// (measured: 640x314 instead of 960x471, Zoher Alexia 651). Apply the same rule again.
+	if( sekhvetTesthaken( "SEKHVET_LOWRES_ALT")) {} else // test build only: behave like build 209 for comparison
+	if( clippingRangeThickness <= 3)
+		hiddenVRView.lowResLODFactor = 1.0;
+	else if( [[NSProcessInfo processInfo] processorCount] >= 4)
+		hiddenVRView.lowResLODFactor = 1.5;
+	else
+		hiddenVRView.lowResLODFactor = 2.5;
 	
 	if( clippingRangeMode == 1 || clippingRangeMode == 3 || clippingRangeMode == 2)
 		[mprView1.vrView prepareFullDepthCapture];

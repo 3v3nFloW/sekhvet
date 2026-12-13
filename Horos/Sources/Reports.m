@@ -36,6 +36,7 @@
  ============================================================================*/
 
 #import "Reports.h"
+#import "SekhmetBefundFelder.h" // SekhVet Paket EW
 #import "DicomFile.h"
 #import "DCM.h"
 #import "BrowserController.h"
@@ -646,9 +647,12 @@
     NSString* templatesDirPath = [[self class] resolvedDatabaseWordTemplatesDirPath];
     if ([[NSFileManager defaultManager] fileExistsAtPath:templatesDirPath])
     {
+        NSString *gesucht = inTemplateName;   // SekhVet Paket FA: a dot in the name is not an extension (see pathForPagesTemplate:)
+        for( NSString *e in @[ @".docx", @".doc"])
+            if( [[gesucht lowercaseString] hasSuffix: e]) { gesucht = [gesucht substringToIndex: gesucht.length - e.length]; break; }
         for( NSString *filename in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:templatesDirPath error:NULL])
         {
-            if( [filename.pathExtension hasPrefix: @"doc"] && [filename.stringByDeletingPathExtension isEqualToString: inTemplateName.stringByDeletingPathExtension])
+            if( [filename.pathExtension hasPrefix: @"doc"] && [filename.stringByDeletingPathExtension isEqualToString: gesucht])
                 templatePath = [templatesDirPath stringByAppendingPathComponent: filename];
         }
     }
@@ -880,6 +884,16 @@ static int Pages5orHigher = -1;
         return NO;
 	}
     
+    // SekhVet Paket EW: a template of todays Pages is filled in Pages itself. The Pages 09 way below fills nothing in
+    // such a file and replaced the template with the built-in one (the template is never touched here, only its copy).
+    if( [SekhmetBefundFelder istModernePagesDatei: aPath])
+    {
+        [aStudy setValue: aPath forKey: @"reportURL"];
+        if( [SekhmetBefundFelder fuellePagesBericht: aPath studie: (DicomStudy*) aStudy] == NO)
+            [SekhmetBefundFelder meldeFuellFehler: aPath]; // SekhVet Paket FH: says why, and the report comes to the front
+        return YES;
+    }
+    
     [self decompressPagesFileIfNecessary: aPath];
     
 	// read the xml file and find & replace templated string with patient's datas
@@ -953,15 +967,16 @@ static int Pages5orHigher = -1;
         NSString *templateDirectory = [self databasePagesTemplatesDirPath];
         NSDirectoryEnumerator *directoryEnumerator = [[NSFileManager defaultManager] enumeratorAtPath:templateDirectory];
         
+        // SekhVet Paket FA: names with a dot ("Dr. Muster Report") — stringByDeletingPathExtension cut them to "Dr" and the
+        // template was not found ("Failed to create the report"). Only a trailing ".pages" is the extension here.
+        NSString *gesucht = templateName;
+        if( [[gesucht lowercaseString] hasSuffix: @".pages"]) gesucht = [gesucht substringToIndex: gesucht.length - 6];
         NSString *file;
         while ((file = [directoryEnumerator nextObject]))
         {
             [directoryEnumerator skipDescendents];
-            if( [file.stringByDeletingPathExtension isEqualToString: templateName.stringByDeletingPathExtension])
-            {
-                if( [file.pathExtension isEqualToString: @"pages"])
-                    return [templateDirectory stringByAppendingPathComponent: file];
-            }
+            if( [file.pathExtension isEqualToString: @"pages"] && [file.stringByDeletingPathExtension isEqualToString: gesucht])
+                return [templateDirectory stringByAppendingPathComponent: file];
         }
     }
     else

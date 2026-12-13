@@ -8,6 +8,9 @@
  Betas werden nicht angeboten, ausser mit dem versteckten Schalter
  SekhmetUpdateBetas). Verglichen wird die Build-Nummer: aus dem DMG-Namen
  ("SekhVet-1.0-build130-macOS.dmg" -> 130), sonst aus dem Tag ("v1.0-beta.117").
+ Paket ET: traegt das Release keine Build-Nummer, aber einen Versions-Tag
+ ("v1.1.3"), wird die Version Stelle fuer Stelle mit CFBundleShortVersionString
+ verglichen (1.1.3 war sonst "Build 3" und galt bei allen als aelter).
  "Download" oeffnet den DMG-Link im Browser — SekhVet ersetzt sich nicht selbst.
  SekhVet Paket CS: the browser is only ever sent to
  https://github.com/3v3nFloW/sekhvet/… (anything else -> releases page), and
@@ -33,6 +36,10 @@
 + (NSInteger) buildAusName:(NSString*) dmgName tag:(NSString*) tag;
 // SekhVet Paket CS
 + (NSString*) sichereAdresse:(id) adresse;                           // adresse, wenn https://github.com/3v3nFloW/sekhvet/…, sonst die Releases-Seite
-+ (NSDictionary*) unklaresReleaseAus:(id) json betas:(BOOL) betas;   // neuestes Release mit DMG, aber ohne Build-Nummer: {name, seite} oder nil
++ (NSDictionary*) unklaresReleaseAus:(id) json betas:(BOOL) betas;   // neuestes Release mit DMG, aber ohne Build-Nummer und ohne Versions-Tag: {name, seite} oder nil
+// SekhVet Paket ET: ohne Build-Nummer entscheidet die Version aus dem Tag ("v1.1.3") gegen CFBundleShortVersionString
++ (NSString*) versionAusTag:(NSString*) tag;                          // "v1.1.3" -> "1.1.3", sonst nil
++ (NSComparisonResult) vergleicheVersion:(NSString*) a mit:(NSString*) b;
++ (BOOL) angebot:(NSDictionary*) angebot istNeuerAlsBuild:(NSInteger) hier version:(NSString*) hierVersion;
 
 @end

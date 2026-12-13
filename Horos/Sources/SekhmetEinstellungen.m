@@ -3,17 +3,19 @@
  ============================================================================*/
 
 #import "SekhmetEinstellungen.h"
+#import <Security/Security.h>   // SekhVet Paket GE: clinic profile signature
 
 NSString* const SekhmetSettingsFileExtension = @"sekhvet-settings";
 NSString* const SekhmetPracticeSettingsFolderKey = @"SekhmetPracticeSettingsFolder";
 NSString* const SekhmetPracticeSettingsAutoApplyKey = @"SekhmetPracticeSettingsAutoApply";
+NSString* const SekhmetClinicFileExtension = @"sekhvet-clinic";
 
 // The pure logic stands above "#ifndef SEKHVET_LOGIC_TEST": SekhVet/test/einstellungen-test.sh compiles exactly this
 // part without the application classes (the same pattern as SekhmetOpening / keyword-test).
 
 static NSArray *svGruppen( void)
 {
-    return @[ @"opening", @"hanging", @"window", @"display", @"overlay", @"measure", @"network"];
+    return @[ @"opening", @"hanging", @"window", @"display", @"overlay", @"measure", @"network", @"reports"];   // reports: SekhVet Paket GE
 }
 
 // key -> group. Settings that exist only as built-in defaults are not stored and need no entry to be "kept": taking
@@ -34,7 +36,7 @@ static NSDictionary *svExakt( void)
             @"display": @[ @"SekhmetAnnotationBackground", @"SekhmetAnnotationBoxColor", @"SekhmetAnnotGraphicsWithOrientation", @"SekhmetAppearance",
                            @"SekhmetROITextColor", @"SekhmetROITextColorMode", @"SekhmetModalityColors", @"SekhmetLupeGroesse", @"SekhmetLupeZoom",
                            @"SekhmetMessLupe", @"SekhmetMessNavigator", @"SekhmetMPRCenterZone", @"SekhmetMPRLineZone", @"SekhmetMPRStaticCursor",
-                           @"SekhmetMPRSync", @"SekhmetMPRSyncWLWW", @"SekhmetMPRSyncLayout", @"SekhmetMPRThickSlabMode", @"SekhmetTile3DWindows", @"syncZoomLevelMPR", @"ANNOTATIONS",
+                           @"SekhmetMPRSync", @"SekhmetMPRSyncWLWW", @"SekhmetMPRSyncLayout", @"SekhmetMPRThickSlabMode", @"SekhmetTile3DWindows", @"SekhmetSnapZones3D", @"syncZoomLevelMPR", @"ANNOTATIONS",
                            @"FONTNAME", @"FONTSIZE", @"LabelFONTNAME", @"LabelFONTSIZE", @"ROIThickness", @"ROIArrowThickness", @"ROIRegionThickness",
                            @"ROITextThickness", @"ROIColorR", @"ROIColorG", @"ROIColorB", @"ROIOpacity", @"ROIRegionColorR", @"ROIRegionColorG",
                            @"ROIRegionColorB", @"ROIRegionOpacity", @"ROITextColorR", @"ROITextColorG", @"ROITextColorB", @"ROITEXTNAMEONLY",
@@ -44,6 +46,9 @@ static NSDictionary *svExakt( void)
                            @"SekhmetDIRisk", @"SekhmetUSCalibrationFallback", @"SekhmetUSCalibrationFallbackVendors"],
             @"network": @[ @"SERVERS", @"SekhmetDICOMwebNodes", @"SekhmetDICOMwebSelectedNode", @"SekhmetDICOMwebInstitutionFilter",
                            @"SekhmetDICOMwebInstitutionText"],
+            // SekhVet Paket GE: practices (name, keywords, mail address, template NAME, folder) and the sending settings;
+            // the local "baseFolder" never travels (svOhneLokales), learned/last-used state stays on the computer.
+            @"reports": @[ @"SekhmetReportSendPractices", @"SekhmetReportSendSettings"],
         };
         for( NSString *g in liste) for( NSString *k in liste[ g]) m[ k] = g;
         d = [m copy];
@@ -64,6 +69,18 @@ static NSString *svName( id e)
     return nil;
 }
 
+// SekhVet Paket GE: values that must not leave the computer even inside a group key.
+static id svOhneLokales( NSString *k, id w)
+{
+    if( [k isEqualToString: @"SekhmetReportSendSettings"] && [w isKindOfClass: [NSDictionary class]] && w[ @"baseFolder"])
+    {
+        NSMutableDictionary *m = [[w mutableCopy] autorelease];
+        [m removeObjectForKey: @"baseFolder"];
+        return m;
+    }
+    return w;
+}
+
 static NSString *svListe( NSArray *namen)
 {
     if( namen.count <= 6) return [namen componentsJoinedByString: @", "];
@@ -78,7 +95,8 @@ static NSString *svListe( NSArray *namen)
 {
     NSDictionary *t = @{ @"opening": @"Opening protocols", @"hanging": @"Hanging protocols & orientation", @"window": @"Window rules & WL/WW presets",
                          @"display": @"Display & annotations", @"overlay": @"Overlay & keys", @"measure": @"Measurement tools",
-                         @"network": @"Network targets (DICOM / DICOMweb nodes, no passwords)"};
+                         @"network": @"Network targets (DICOM / DICOMweb nodes, no passwords)",
+                         @"reports": @"Practices & report sending (no local folders, template names only)"};
     return t[ g] ?: g;
 }
 
@@ -94,7 +112,7 @@ static NSString *svListe( NSArray *namen)
             @"SekhmetDisclaimerAccepted", @"SekhmetDICOMwebAutoRetrieve", @"SekhmetDICOMwebAutoMinutes", @"SekhmetDICOMwebCleartextConsent"]];
     });
     if( k.length == 0 || [exakt containsObject: k]) return YES;
-    if( [k hasPrefix: @"NS"] || [k hasPrefix: @"SekhmetPractice"] || [k hasPrefix: @"SekhmetSettings"]) return YES;   // window/table state, this package's own machine keys
+    if( [k hasPrefix: @"NS"] || [k hasPrefix: @"SekhmetPractice"] || [k hasPrefix: @"SekhmetSettings"] || [k hasPrefix: @"SekhmetClinic"]) return YES;   // window/table state, this package's own machine keys
     NSString *l = [k lowercaseString];
     for( NSString *teil in @[ @"password", @"passwd", @"secret", @"token", @"routing", @"webportal", @"plugin"])
         if( [l rangeOfString: teil].location != NSNotFound) return YES;
@@ -142,7 +160,7 @@ static NSString *svListe( NSArray *namen)
     for( NSString *k in domain)
     {
         NSString *g = [self gruppeFuerSchluessel: k];
-        if( g && aus[ g]) aus[ g][ k] = [self bereinigt: domain[ k]];
+        if( g && aus[ g]) aus[ g][ k] = svOhneLokales( k, [self bereinigt: domain[ k]]);
     }
     return aus;
 }
@@ -156,7 +174,15 @@ static NSString *svListe( NSArray *namen)
     {
         NSDictionary *gw = werte[ g];
         if( [gw isKindOfClass: [NSDictionary class]] == NO) continue;
-        for( NSString *k in gw) if( [[self gruppeFuerSchluessel: k] isEqualToString: g]) m[ k] = [self bereinigt: gw[ k]];
+        for( NSString *k in gw) if( [[self gruppeFuerSchluessel: k] isEqualToString: g]) m[ k] = svOhneLokales( k, [self bereinigt: gw[ k]]);
+    }
+    // SekhVet Paket GE: the local base folder of the report sending settings stays what it was
+    id altEinst = domain[ @"SekhmetReportSendSettings"];
+    if( [gs containsObject: @"reports"] && [altEinst isKindOfClass: [NSDictionary class]] && altEinst[ @"baseFolder"])
+    {
+        NSMutableDictionary *e = [NSMutableDictionary dictionaryWithDictionary: [m[ @"SekhmetReportSendSettings"] isKindOfClass: [NSDictionary class]] ? m[ @"SekhmetReportSendSettings"] : @{}];
+        e[ @"baseFolder"] = altEinst[ @"baseFolder"];
+        m[ @"SekhmetReportSendSettings"] = e;
     }
     return m;
 }
@@ -229,7 +255,7 @@ static NSString *svListe( NSArray *namen)
     {
         if( [svGruppen() containsObject: g] == NO || [roh[ g] isKindOfClass: [NSDictionary class]] == NO) continue;   // unknown groups are dropped
         NSMutableDictionary *w = [NSMutableDictionary dictionary];
-        for( NSString *k in roh[ g]) if( [[self gruppeFuerSchluessel: k] isEqualToString: g]) w[ k] = [self bereinigt: roh[ g][ k]];
+        for( NSString *k in roh[ g]) if( [[self gruppeFuerSchluessel: k] isEqualToString: g]) w[ k] = svOhneLokales( k, [self bereinigt: roh[ g][ k]]);
         gr[ g] = w;
     }
     NSMutableDictionary *aus = [NSMutableDictionary dictionary];
@@ -244,7 +270,141 @@ static NSString *svListe( NSArray *namen)
 {
     // SekhVet Paket DZ: raise a group's number when a build changes its built-in defaults. 2 = build 182/183
     // (opening: CT protocols by region; window: BODY_SHARP is a soft-tissue kernel).
-    return @{ @"opening": @2, @"hanging": @1, @"window": @2, @"display": @1, @"overlay": @1, @"measure": @1, @"network": @1};
+    return @{ @"opening": @2, @"hanging": @1, @"window": @2, @"display": @1, @"overlay": @1, @"measure": @1, @"network": @1, @"reports": @1};
+}
+
+#pragma mark Clinic profile (SekhVet Paket GE)
+
+static const char svKlinikMagie[] = "SEKHVET-CLINIC-1\n";
+
++ (NSDictionary*) gepruefteKlinikDatei:(NSData*) roh schluessel:(NSData*) oeffentlich klinik:(NSString*) klinik mindestRevision:(NSInteger) mindestRevision fehler:(NSString**) fehler
+{
+    NSString *dummy = nil;
+    if( fehler == NULL) fehler = &dummy;
+    size_t m = strlen( svKlinikMagie);
+    if( [roh isKindOfClass: [NSData class]] == NO || roh.length < m + 2 || memcmp( roh.bytes, svKlinikMagie, m) != 0)
+    {
+        *fehler = @"This is not a signed SekhVet clinic profile.";
+        return nil;
+    }
+    const uint8_t *b = roh.bytes;
+    NSUInteger sigLaenge = ((NSUInteger) b[ m] << 8) | b[ m + 1];
+    if( sigLaenge < 8 || sigLaenge > 256 || roh.length <= m + 2 + sigLaenge)
+    {
+        *fehler = @"The clinic profile is damaged.";
+        return nil;
+    }
+    NSData *signatur = [roh subdataWithRange: NSMakeRange( m + 2, sigLaenge)];
+    NSData *nutzlast = [roh subdataWithRange: NSMakeRange( m + 2 + sigLaenge, roh.length - m - 2 - sigLaenge)];
+
+    // 1. signature over the exact bytes -- nothing of the payload is looked at before this holds
+    if( [oeffentlich isKindOfClass: [NSData class]] == NO || oeffentlich.length != 65 || ((const uint8_t*) oeffentlich.bytes)[ 0] != 0x04)
+    {
+        *fehler = @"The clinic key of this computer is not valid.";
+        return nil;
+    }
+    NSDictionary *attr = @{ (id) kSecAttrKeyType: (id) kSecAttrKeyTypeECSECPrimeRandom, (id) kSecAttrKeyClass: (id) kSecAttrKeyClassPublic, (id) kSecAttrKeySizeInBits: @256};
+    CFErrorRef e = NULL;
+    SecKeyRef schluessel = SecKeyCreateWithData( (CFDataRef) oeffentlich, (CFDictionaryRef) attr, &e);
+    if( schluessel == NULL)
+    {
+        if( e) CFRelease( e);
+        *fehler = @"The clinic key of this computer is not valid.";
+        return nil;
+    }
+    BOOL echt = SecKeyVerifySignature( schluessel, kSecKeyAlgorithmECDSASignatureMessageX962SHA256, (CFDataRef) nutzlast, (CFDataRef) signatur, &e);
+    CFRelease( schluessel);
+    if( e) CFRelease( e);
+    if( echt == NO)
+    {
+        *fehler = @"The signature of the clinic profile does not match the clinic key of this computer.";
+        return nil;
+    }
+
+    // 2. only now: parse and check like any settings file
+    id plist = [NSPropertyListSerialization propertyListWithData: nutzlast options: NSPropertyListImmutable format: NULL error: nil];
+    NSDictionary *inhalt = [self gepruefterDateiInhalt: plist fehler: fehler];
+    if( inhalt == nil) return nil;
+    NSString *name = [plist[ @"Clinic"] isKindOfClass: [NSString class]] ? plist[ @"Clinic"] : nil;
+    if( name.length == 0 || [name isEqualToString: klinik ?: @""] == NO)
+    {
+        *fehler = [NSString stringWithFormat: @"The clinic profile is for “%@”, this computer belongs to “%@”.", name ?: @"", klinik ?: @""];
+        return nil;
+    }
+    NSInteger rev = [plist[ @"Revision"] isKindOfClass: [NSNumber class]] ? [plist[ @"Revision"] integerValue] : 0;
+    if( rev <= 0)
+    {
+        *fehler = @"The clinic profile has no revision.";
+        return nil;
+    }
+    if( rev <= mindestRevision)
+    {
+        *fehler = [NSString stringWithFormat: @"The clinic profile has revision %ld, this computer already has revision %ld.", (long) rev, (long) mindestRevision];
+        return nil;
+    }
+    NSMutableDictionary *aus = [NSMutableDictionary dictionaryWithDictionary: inhalt];
+    aus[ @"Clinic"] = name;
+    aus[ @"Revision"] = @( rev);
+    return aus;
+}
+
++ (NSArray*) verwalteteListenSchluessel
+{
+    return @[ @"SERVERS", @"SekhmetDICOMwebNodes", @"SekhmetReportSendPractices"];
+}
+
++ (NSArray*) liste:(NSArray*) eigen mitKlinik:(NSArray*) klinik vorherVerwaltet:(NSArray*) vorher
+{
+    NSMutableArray *aus = [NSMutableArray array];
+    NSMutableSet *namen = [NSMutableSet set];
+    for( id e in [klinik isKindOfClass: [NSArray class]] ? klinik : @[])
+    {
+        NSString *n = svName( e);
+        if( n == nil || [namen containsObject: n]) continue;   // the clinic's entries need a unique name
+        [namen addObject: n];
+        [aus addObject: [self bereinigt: e]];
+    }
+    NSSet *alt = [NSSet setWithArray: [vorher isKindOfClass: [NSArray class]] ? vorher : @[]];
+    for( id e in [eigen isKindOfClass: [NSArray class]] ? eigen : @[])
+    {
+        NSString *n = svName( e);
+        if( n && ([namen containsObject: n] || [alt containsObject: n])) continue;
+        [aus addObject: e];
+    }
+    return aus;
+}
+
++ (NSDictionary*) domain:(NSDictionary*) domain nachKlinikProfil:(NSDictionary*) werte verwaltet:(NSDictionary*) verwaltet neuVerwaltet:(NSDictionary**) neuVerwaltet
+{
+    NSMutableDictionary *m = [NSMutableDictionary dictionaryWithDictionary: domain ?: @{}];
+    NSMutableDictionary *nv = [NSMutableDictionary dictionaryWithDictionary: [verwaltet isKindOfClass: [NSDictionary class]] ? verwaltet : @{}];
+    NSMutableArray *ganz = [NSMutableArray array];
+    for( NSString *g in svGruppen())
+    {
+        NSDictionary *gw = werte[ g];
+        if( [gw isKindOfClass: [NSDictionary class]] == NO) continue;
+        if( [g isEqualToString: @"network"] == NO && [g isEqualToString: @"reports"] == NO) { [ganz addObject: g]; continue; }
+        for( NSString *k in [self verwalteteListenSchluessel])
+        {
+            if( [[self gruppeFuerSchluessel: k] isEqualToString: g] == NO) continue;
+            NSArray *klinik = [gw[ k] isKindOfClass: [NSArray class]] ? gw[ k] : @[];   // group present, list missing = the clinic has none
+            NSArray *neu = [self liste: m[ k] mitKlinik: klinik vorherVerwaltet: nv[ k]];
+            if( neu.count) m[ k] = neu; else [m removeObjectForKey: k];
+            NSMutableArray *namen = [NSMutableArray array];
+            for( id e in klinik) { NSString *n = svName( e); if( n && [namen containsObject: n] == NO) [namen addObject: n]; }
+            nv[ k] = namen;
+        }
+        if( [g isEqualToString: @"reports"] && [gw[ @"SekhmetReportSendSettings"] isKindOfClass: [NSDictionary class]])
+        {
+            NSMutableDictionary *e = [NSMutableDictionary dictionaryWithDictionary: svOhneLokales( @"SekhmetReportSendSettings", [self bereinigt: gw[ @"SekhmetReportSendSettings"]])];
+            id alt = domain[ @"SekhmetReportSendSettings"];
+            if( [alt isKindOfClass: [NSDictionary class]] && alt[ @"baseFolder"]) e[ @"baseFolder"] = alt[ @"baseFolder"];
+            m[ @"SekhmetReportSendSettings"] = e;
+        }
+    }
+    NSDictionary *aus = ganz.count ? [self domain: m nachUebernahmeVon: werte gruppen: ganz] : m;
+    if( neuVerwaltet) *neuVerwaltet = nv;
+    return aus;
 }
 
 @end
@@ -252,6 +412,8 @@ static NSString *svListe( NSArray *namen)
 #ifndef SEKHVET_LOGIC_TEST   // everything below needs the application classes
 
 #import <Cocoa/Cocoa.h>
+
+NSString* const SekhmetSettingsTakenOverNotification = @"SekhmetSettingsTakenOver";
 
 static NSString* const SekhmetSettingsBackupBuildKey = @"SekhmetSettingsBackupBuild";
 static NSString* const SekhmetSettingsDefaultsSeenKey = @"SekhmetSettingsDefaultsSeen";
@@ -265,6 +427,15 @@ static NSString* const SekhmetPracticePreviousName = @"SekhVet Practice Settings
 static BOOL svPraxisLaeuft = NO;      // a practice check / dialog is running
 static NSDate *svPraxisZuletzt = nil; // last practice check (throttle)
 static BOOL svPraxisOrdnerGemeldet = NO;
+
+// SekhVet Paket GE: clinic profile
+static NSString* const SekhmetClinicRevisionKey = @"SekhmetClinicRevision";   // per user: the revision taken over last
+static NSString* const SekhmetClinicManagedKey = @"SekhmetClinicManaged";     // per user: { list key: [names of the clinic's entries] }
+static NSString* const SekhmetClinicNameKey = @"SekhmetClinicName";           // per user: the clinic the revision belongs to
+static NSString* const SekhmetClinicConfigName = @"clinic.plist";             // Clinic, PublicKey (base64, 65 bytes), Source, UpdateCheck
+static NSString* const SekhmetClinicLocalName = @"clinic.sekhvet-clinic";     // the copy the clinic package put next to it
+static BOOL svKlinikLaeuft = NO;
+static NSString *svKlinikStatus = nil;    // last result, for the menu
 
 @implementation SekhmetEinstellungen (App)
 
@@ -286,6 +457,8 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     for( NSString *k in alt) if( neu[ k] == nil) [d removeObjectForKey: k];
     for( NSString *k in neu) if( [alt[ k] isEqual: neu[ k]] == NO) [d setObject: neu[ k] forKey: k];
     [d synchronize];
+    // SekhVet Paket GE: the DICOMweb window is created at launch (send menu) and kept its node list from then on
+    [[NSNotificationCenter defaultCenter] postNotificationName: SekhmetSettingsTakenOverNotification object: nil];
 }
 
 + (NSInteger) build { return [[[NSBundle mainBundle] objectForInfoDictionaryKey: @"CFBundleVersion"] integerValue]; }
@@ -499,6 +672,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     if( gruppen.count == 0) { [self zeigeFehler: NSLocalizedString( @"The file contains no settings SekhVet can take over.", nil) titel: titel]; return; }
     NSMutableSet *an = [NSMutableSet setWithArray: gruppen];
     [an removeObject: @"network"];   // network targets only when ticked on purpose
+    [an removeObject: @"reports"];   // SekhVet Paket GE: practices (mail addresses) likewise
     NSMutableArray *knoepfe = [NSMutableArray array];
     NSAlert *a = [[[NSAlert alloc] init] autorelease];
     [a setMessageText: titel];
@@ -555,7 +729,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
         [a setMessageText: NSLocalizedString( @"Practice Settings Folder", nil)];
         NSString *o = [self praxisOrdner];
         [a setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"A folder all SekhVet computers of the practice can read, e.g. on the NAS. Whoever may change the practice settings needs write access there. SekhVet looks for new practice settings at start and whenever it comes to the front, and shows what would change before anything is taken over. No network port is opened.\n\nCurrent folder: %@", nil), o ?: NSLocalizedString( @"none", nil)]];
-        NSButton *auto_ = [NSButton checkboxWithTitle: NSLocalizedString( @"Apply new practice settings without asking (network targets are never applied this way)", nil) target: nil action: nil];
+        NSButton *auto_ = [NSButton checkboxWithTitle: NSLocalizedString( @"Apply new practice settings without asking (network targets and practices are never applied this way)", nil) target: nil action: nil];
         [auto_ setState: [d boolForKey: SekhmetPracticeSettingsAutoApplyKey] ? NSControlStateValueOn : NSControlStateValueOff];
         [auto_ sizeToFit];
         [a setAccessoryView: auto_];
@@ -669,6 +843,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     {
         NSMutableArray *ohneNetz = [NSMutableArray arrayWithArray: gruppen];
         [ohneNetz removeObject: @"network"];
+        [ohneNetz removeObject: @"reports"];   // SekhVet Paket GE: mail addresses only with a tick (or a signed clinic profile)
         [self uebernimm: inhalt gruppen: ohneNetz anlass: @"before practice settings"];
         [d setObject: kennung forKey: SekhmetPracticeSettingsSeenIDKey];
         return;
@@ -676,6 +851,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     svPraxisLaeuft = YES;
     NSMutableSet *an = [NSMutableSet setWithArray: gruppen];
     [an removeObject: @"network"];
+    [an removeObject: @"reports"];
     NSMutableArray *knoepfe = [NSMutableArray array];
     NSAlert *a = [[[NSAlert alloc] init] autorelease];
     [a setMessageText: NSLocalizedString( @"New Practice Settings", nil)];
@@ -722,6 +898,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     NSMutableArray *aus = [NSMutableArray array];
     for( NSString *g in svGruppen())
     {
+        if( gesehen[ g] == nil) { gesehen[ g] = [self vorgabeVersionen][ g]; continue; }   // SekhVet Paket GE: a group newer than this record (reports) is not "new defaults" -- else Replace would delete the practices
         if( [[self vorgabeVersionen][ g] intValue] <= [gesehen[ g] intValue]) continue;
         BOOL eigen = NO;
         for( NSString *k in domain)
@@ -819,6 +996,216 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     [a runModal];
 }
 
+#pragma mark Clinic profile (SekhVet Paket GE)
+
+// The clinic folder is installed by an administrator (SekhVet clinic package). It is trusted only when it, its parent
+// and the files in it belong to root and nobody else can write them -- otherwise any user of the Mac could put in a key.
++ (NSString*) klinikOrdner
+{
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_CLINIC_DIR")) return @(sekhvetTesthaken( "SEKHVET_CLINIC_DIR"));
+#endif
+    return @"/Library/Application Support/SekhVet/Clinic";
+}
+
++ (BOOL) vertrauenswuerdig:(NSString*) pfad ordner:(BOOL) ordner
+{
+    NSDictionary *a = [[NSFileManager defaultManager] attributesOfItemAtPath: pfad error: nil];   // does not follow a link
+    if( a == nil) return NO;
+    if( [a[ NSFileType] isEqualToString: ordner ? NSFileTypeDirectory : NSFileTypeRegular] == NO) return NO;
+    unsigned long besitzer = [a[ NSFileOwnerAccountID] unsignedLongValue];
+    BOOL besitzerOk = besitzer == 0;
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_CLINIC_DIR")) besitzerOk = besitzerOk || besitzer == getuid();
+#endif
+    return besitzerOk && ([a[ NSFilePosixPermissions] unsignedShortValue] & 022) == 0;
+}
+
+// nil = no clinic profile on this computer (or not trustworthy: then *fehler says why)
++ (NSDictionary*) klinikKonfiguration:(NSString**) fehler
+{
+    NSString *o = [self klinikOrdner], *k = [o stringByAppendingPathComponent: SekhmetClinicConfigName];
+    if( [[NSFileManager defaultManager] fileExistsAtPath: k] == NO) return nil;
+    if( [self vertrauenswuerdig: [o stringByDeletingLastPathComponent] ordner: YES] == NO || [self vertrauenswuerdig: o ordner: YES] == NO || [self vertrauenswuerdig: k ordner: NO] == NO)
+    {
+        if( fehler) *fehler = [NSString stringWithFormat: @"%@ is ignored: it must belong to root and must not be writable by others (install it with the SekhVet clinic package).", o];
+        return nil;
+    }
+    NSData *d = [NSData dataWithContentsOfFile: k];
+    id p = d.length && d.length < 65536 ? [NSPropertyListSerialization propertyListWithData: d options: NSPropertyListImmutable format: NULL error: nil] : nil;
+    if( [p isKindOfClass: [NSDictionary class]] == NO) p = nil;
+    NSData *schluessel = [p[ @"PublicKey"] isKindOfClass: [NSString class]] ? [[[NSData alloc] initWithBase64EncodedString: p[ @"PublicKey"] options: NSDataBase64DecodingIgnoreUnknownCharacters] autorelease] : nil;
+    if( [p[ @"Clinic"] isKindOfClass: [NSString class]] == NO || [p[ @"Clinic"] length] == 0 || schluessel.length != 65)
+    {
+        if( fehler) *fehler = [NSString stringWithFormat: @"%@ is incomplete (Clinic and PublicKey are needed).", k];
+        return nil;
+    }
+    NSMutableDictionary *aus = [NSMutableDictionary dictionaryWithDictionary: @{ @"Clinic": p[ @"Clinic"], @"PublicKey": schluessel, @"Folder": o}];
+    if( [p[ @"Source"] isKindOfClass: [NSString class]] && [p[ @"Source"] length]) aus[ @"Source"] = p[ @"Source"];
+    if( [p[ @"UpdateCheck"] isKindOfClass: [NSString class]]) aus[ @"UpdateCheck"] = p[ @"UpdateCheck"];
+    return aus;
+}
+
+// The revision this user took over from THIS clinic; another clinic (e.g. after a test profile) starts again at 0.
++ (NSInteger) klinikRevisionFuer:(NSString*) klinik
+{
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    return [[d stringForKey: SekhmetClinicNameKey] ?: @"" isEqualToString: klinik ?: @""] ? [d integerForKey: SekhmetClinicRevisionKey] : 0;
+}
+
++ (BOOL) klinikProfilVorhanden
+{
+    return [self klinikKonfiguration: NULL] != nil;
+}
+
++ (BOOL) klinikSchaltetUpdatePruefungAus
+{
+    return [[[self klinikKonfiguration: NULL][ @"UpdateCheck"] lowercaseString] isEqualToString: @"off"];
+}
+
++ (void) setzeKlinikStatus:(NSString*) text
+{
+    [svKlinikStatus release];
+    svKlinikStatus = [text copy];
+    NSLog( @"SekhVet clinic profile: %@", text);
+}
+
+// Reads one source: an absolute path or an http/https address (2 s without data = timeout, at most 20 MB).
+// Runs on a background queue only.
++ (NSData*) leseKlinikQuelle:(NSString*) q fehler:(NSString**) fehler
+{
+    if( [q hasPrefix: @"/"])
+    {
+        NSDictionary *a = [[NSFileManager defaultManager] attributesOfItemAtPath: q error: nil];
+        if( a == nil) { *fehler = @"not reachable"; return nil; }
+        if( [a fileSize] > SEKHMET_SETTINGS_MAX_BYTES) { *fehler = @"too large"; return nil; }
+        return [NSData dataWithContentsOfFile: q];
+    }
+    NSURL *url = [NSURL URLWithString: q];
+    if( url == nil || ([url.scheme isEqualToString: @"http"] == NO && [url.scheme isEqualToString: @"https"] == NO)) { *fehler = @"not a path or http/https address"; return nil; }
+    NSURLSessionConfiguration *c = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    c.timeoutIntervalForRequest = 2;
+    c.timeoutIntervalForResource = 20;
+    c.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    NSURLSession *sitzung = [NSURLSession sessionWithConfiguration: c];
+    dispatch_semaphore_t fertig = dispatch_semaphore_create( 0);
+    __block NSData *geladen = nil;
+    __block NSString *netzFehler = nil;
+    [[sitzung dataTaskWithURL: url completionHandler: ^( NSData *daten, NSURLResponse *antwort, NSError *err) {
+        NSInteger status = [antwort isKindOfClass: [NSHTTPURLResponse class]] ? [(NSHTTPURLResponse*) antwort statusCode] : 0;
+        if( err) netzFehler = [err.localizedDescription copy];
+        else if( status != 200) netzFehler = [[NSString alloc] initWithFormat: @"HTTP %ld", (long) status];
+        else if( daten.length > SEKHMET_SETTINGS_MAX_BYTES) netzFehler = [@"too large" copy];
+        else geladen = [daten retain];
+        dispatch_semaphore_signal( fertig);
+    }] resume];
+    long zeitAus = dispatch_semaphore_wait( fertig, dispatch_time( DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC));
+    [sitzung invalidateAndCancel];
+    if( zeitAus) { *fehler = @"not reachable (timeout)"; return nil; }   // the handler may still run later: its objects leak, nothing else
+    dispatch_release( fertig);
+    if( geladen == nil) *fehler = [NSString stringWithFormat: @"not reachable (%@)", netzFehler ?: @"no data"];
+    [netzFehler release];
+    return [geladen autorelease];
+}
+
+// At start (and "Check Now"): the local copy and the source are read in the background; on the main thread the newest
+// valid revision above the one of this user is taken over automatically (all groups in it, network targets included,
+// because it is signed), then shown. Nothing valid = nothing changes, start is never held up.
++ (void) pruefeKlinikprofil
+{
+    if( svKlinikLaeuft) return;
+    NSString *fehler = nil;
+    NSDictionary *konf = [self klinikKonfiguration: &fehler];
+    if( konf == nil) { if( fehler) [self setzeKlinikStatus: fehler]; return; }
+    svKlinikLaeuft = YES;
+    NSInteger mindest = [self klinikRevisionFuer: konf[ @"Clinic"]];
+    [konf retain];
+    dispatch_async( dispatch_get_global_queue( QOS_CLASS_UTILITY, 0), ^{
+        NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+        NSMutableArray *gefunden = [[NSMutableArray alloc] init], *gruende = [[NSMutableArray alloc] init];
+        NSString *lokal = [konf[ @"Folder"] stringByAppendingPathComponent: SekhmetClinicLocalName];
+        NSMutableArray *quellen = [NSMutableArray array];
+        if( [self vertrauenswuerdig: lokal ordner: NO]) [quellen addObject: lokal];
+        else if( [[NSFileManager defaultManager] fileExistsAtPath: lokal]) [gruende addObject: @"local copy: not owned by root or writable by others"];
+        if( konf[ @"Source"]) [quellen addObject: konf[ @"Source"]];
+        for( NSString *q in quellen)
+        {
+            NSString *f = nil;
+            NSData *roh = [self leseKlinikQuelle: q fehler: &f];
+            NSDictionary *inhalt = roh ? [self gepruefteKlinikDatei: roh schluessel: konf[ @"PublicKey"] klinik: konf[ @"Clinic"] mindestRevision: mindest fehler: &f] : nil;
+            if( inhalt) [gefunden addObject: @{ @"inhalt": inhalt, @"quelle": q}];
+            else [gruende addObject: [NSString stringWithFormat: @"%@: %@", [q isEqualToString: lokal] ? @"local copy" : q, f ?: @"unknown"]];
+        }
+        [pool release];
+        dispatch_async( dispatch_get_main_queue(), ^{
+            svKlinikLaeuft = NO;
+            NSDictionary *bester = nil;
+            for( NSDictionary *g in gefunden) if( bester == nil || [g[ @"inhalt"][ @"Revision"] integerValue] > [bester[ @"inhalt"][ @"Revision"] integerValue]) bester = g;
+            if( bester) [self uebernimmKlinik: bester[ @"inhalt"] quelle: bester[ @"quelle"]];
+            else [self setzeKlinikStatus: [NSString stringWithFormat: @"“%@” revision %ld, nothing newer%@%@", konf[ @"Clinic"], (long) mindest,
+                                          gruende.count ? @" — " : @"", [gruende componentsJoinedByString: @"; "]]];
+            [gefunden release];
+            [gruende release];
+            [konf release];
+        });
+    });
+}
+
++ (void) uebernimmKlinik:(NSDictionary*) inhalt quelle:(NSString*) quelle
+{
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSInteger rev = [inhalt[ @"Revision"] integerValue];
+    if( rev <= [self klinikRevisionFuer: inhalt[ @"Clinic"]]) return;   // taken over meanwhile
+    NSDictionary *domain = [self domain], *neuVerwaltet = nil;
+    NSDictionary *neu = [self domain: domain nachKlinikProfil: inhalt[ @"Groups"] verwaltet: [d dictionaryForKey: SekhmetClinicManagedKey] neuVerwaltet: &neuVerwaltet];
+    NSMutableArray *zeilen = [NSMutableArray array];
+    for( NSString *g in [self geordnet: [inhalt[ @"Groups"] allKeys]])
+    {
+        NSString *z = [self zusammenfassungVon: [self wirksameWerteAus: domain gruppe: g] nach: [self wirksameWerteAus: neu gruppe: g] gruppe: g];
+        if( z) [zeilen addObject: [NSString stringWithFormat: @"%@: %@", [self titelFuerGruppe: g], z]];
+    }
+    [self sicherung: @"before clinic profile"];
+    [self uebernimmDomain: neu];
+    [d setInteger: rev forKey: SekhmetClinicRevisionKey];
+    [d setObject: inhalt[ @"Clinic"] forKey: SekhmetClinicNameKey];
+    [d setObject: neuVerwaltet forKey: SekhmetClinicManagedKey];
+    [d synchronize];
+    [self setzeKlinikStatus: [NSString stringWithFormat: @"“%@” revision %ld taken over from %@", inhalt[ @"Clinic"], (long) rev, quelle]];
+    NSString *text = [NSString stringWithFormat: NSLocalizedString( @"SekhVet took over revision %ld of the clinic profile “%@”.\n\n%@\n\nEntries of the clinic profile replace entries of the same name; your own entries stay. Your previous settings are in a backup (Vet Tools › Vet Settings › Restore Settings Backup…).", nil),
+                      (long) rev, inhalt[ @"Clinic"], zeilen.count ? [zeilen componentsJoinedByString: @"\n"] : NSLocalizedString( @"Nothing changed on this computer.", nil)];
+    [self zeigeKlinikHinweis: text];
+}
+
++ (void) zeigeKlinikHinweis:(NSString*) text
+{
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_SETTINGS_TEST")) { NSLog( @"SekhVet clinic profile notice: %@", text); return; }
+#endif
+    if( [NSApp modalWindow]) { [self performSelector: _cmd withObject: text afterDelay: 5]; return; }
+    NSAlert *a = [[[NSAlert alloc] init] autorelease];
+    [a setMessageText: NSLocalizedString( @"Clinic Profile Updated", nil)];
+    [a setInformativeText: text];
+    [a runModal];
+}
+
++ (void) klinikprofilZeigen:(id) sender
+{
+    NSString *fehler = nil;
+    NSDictionary *konf = [self klinikKonfiguration: &fehler];
+    NSAlert *a = [[[NSAlert alloc] init] autorelease];
+    [a setMessageText: NSLocalizedString( @"Clinic Profile", nil)];
+    if( konf == nil)
+        [a setInformativeText: fehler ?: [NSString stringWithFormat: NSLocalizedString( @"This computer has no clinic profile. An administrator installs it with the SekhVet clinic package into\n%@\nThe profile is signed; SekhVet takes over a newer revision automatically at start.", nil), [self klinikOrdner]]];
+    else
+        [a setInformativeText: [NSString stringWithFormat: NSLocalizedString( @"Clinic: %@\nSource: %@\nRevision on this computer: %ld\nUpdate check: %@\n\nLast check: %@", nil), konf[ @"Clinic"], konf[ @"Source"] ?: NSLocalizedString( @"local copy only", nil),
+                                (long) [self klinikRevisionFuer: konf[ @"Clinic"]],
+                                [[konf[ @"UpdateCheck"] lowercaseString] isEqualToString: @"off"] ? NSLocalizedString( @"off (set by the clinic)", nil) : NSLocalizedString( @"as set in SekhVet", nil),
+                                svKlinikStatus ?: NSLocalizedString( @"not yet", nil)]];
+    [a addButtonWithTitle: NSLocalizedString( @"Done", nil)];
+    if( konf) [a addButtonWithTitle: NSLocalizedString( @"Check Now", nil)];
+    if( [a runModal] == NSAlertSecondButtonReturn) [self pruefeKlinikprofil];
+}
+
 #pragma mark Start / menu
 
 // SekhVet Paket EF: a fresh install has no settings of its own. gruppenMitNeuenVorgaben used to decide "old install"
@@ -840,6 +1227,7 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     @try
     {
         [self sicherungFuerNeuenBuild];
+        [self pruefeKlinikprofil];   // SekhVet Paket GE: reads in the background, takes over on the main thread
         [self bieteNeueVorgabenAn];
         [self pruefePraxisordnerErzwungen: YES];
     }
@@ -855,6 +1243,8 @@ static BOOL svPraxisOrdnerGemeldet = NO;
     [m addItem: [NSMenuItem separatorItem]];
     [[m addItemWithTitle: NSLocalizedString( @"Practice Settings Folder…", nil) action: @selector(praxisOrdnerEinstellen:) keyEquivalent: @""] setTarget: self];
     [[m addItemWithTitle: NSLocalizedString( @"Publish Practice Settings…", nil) action: @selector(veroeffentlichen:) keyEquivalent: @""] setTarget: self];
+    [m addItem: [NSMenuItem separatorItem]];
+    [[m addItemWithTitle: NSLocalizedString( @"Clinic Profile…", nil) action: @selector(klinikprofilZeigen:) keyEquivalent: @""] setTarget: self];   // SekhVet Paket GE
     return m;
 }
 
@@ -927,7 +1317,11 @@ static BOOL svPraxisOrdnerGemeldet = NO;
         // 5 defaults offer
         [d setObject: @{ @"opening": @1, @"hanging": @1, @"window": @2, @"display": @1, @"overlay": @1, @"measure": @1, @"network": @1} forKey: SekhmetSettingsDefaultsSeenKey];
         [d setObject: @[ @{ @"name": @"E2E only", @"modality": @"CT", @"region": @"", @"rows": @1, @"columns": @1, @"blackTiles": @NO, @"positions": @[]}] forKey: @"SekhmetOpeningProtocols"];
+        id praxenAlt = [[d objectForKey: @"SekhmetReportSendPractices"] retain];
+        [d setObject: @[ @{ @"name": @"E2E Praxis", @"email": @"e2e@example.org"}] forKey: @"SekhmetReportSendPractices"];   // SekhVet Paket GE: must not be offered as "new defaults"
         NSArray *k1 = [self gruppenMitNeuenVorgaben];
+        if( praxenAlt) [d setObject: praxenAlt forKey: @"SekhmetReportSendPractices"]; else [d removeObjectForKey: @"SekhmetReportSendPractices"];
+        [praxenAlt release];
         [d setObject: @{ @"opening": @1, @"hanging": @1, @"window": @2, @"display": @1, @"overlay": @1, @"measure": @1, @"network": @1} forKey: SekhmetSettingsDefaultsSeenKey];
         [d removeObjectForKey: @"SekhmetOpeningProtocols"];
         NSArray *k2 = [self gruppenMitNeuenVorgaben];
@@ -937,6 +1331,36 @@ static BOOL svPraxisOrdnerGemeldet = NO;
         NSLog( @"%@ 5: Angebot mit eigenen Protokollen %@ (erwartet opening), ohne eigene %@ (erwartet leer), nach Ersetzen gespeichert %@ (erwartet NEIN), wirksam %lu Protokolle", P,
               [k1 componentsJoinedByString: @","], [k2 componentsJoinedByString: @","], [d persistentDomainForName: [self domainName]][ @"SekhmetOpeningProtocols"] ? @"JA" : @"NEIN", (unsigned long) vorgabeAnzahl);
         [oeffnenAlt release];
+
+        // 6 SekhVet Paket GE: clinic profile. SekhVet/test/klinikprofil-e2e.sh prepares SEKHVET_CLINIC_DIR (clinic.plist +
+        // local copy revision 5) and serves revision 6 over http as the source.
+        if( sekhvetTesthaken( "SEKHVET_CLINIC_DIR"))
+        {
+            [d removeObjectForKey: SekhmetClinicRevisionKey];
+            [d removeObjectForKey: SekhmetClinicNameKey];
+            [d removeObjectForKey: SekhmetClinicManagedKey];
+            [d setObject: @[ @{ @"Description": @"E2E eigen", @"Address": @"10.9.9.9", @"Port": @104, @"AETitle": @"EIGEN"}] forKey: @"SERVERS"];
+            NSString *f = nil;
+            NSDictionary *konf = [self klinikKonfiguration: &f];
+            NSData *lokal = konf ? [self leseKlinikQuelle: [konf[ @"Folder"] stringByAppendingPathComponent: SekhmetClinicLocalName] fehler: &f] : nil;
+            NSData *netz = konf[ @"Source"] ? [self leseKlinikQuelle: konf[ @"Source"] fehler: &f] : nil;
+            NSDictionary *r5 = [self gepruefteKlinikDatei: lokal schluessel: konf[ @"PublicKey"] klinik: konf[ @"Clinic"] mindestRevision: 0 fehler: &f];
+            NSDictionary *r6 = [self gepruefteKlinikDatei: netz schluessel: konf[ @"PublicKey"] klinik: konf[ @"Clinic"] mindestRevision: 0 fehler: &f];
+            if( r6) [self uebernimmKlinik: r6 quelle: konf[ @"Source"]];
+            NSArray *namen = [[d arrayForKey: @"SERVERS"] valueForKey: @"Description"];
+            BOOL r5abgelehnt = [self gepruefteKlinikDatei: lokal schluessel: konf[ @"PublicKey"] klinik: konf[ @"Clinic"] mindestRevision: [self klinikRevisionFuer: konf[ @"Clinic"]] fehler: &f] == nil;
+            BOOL andereKlinikNull = [self klinikRevisionFuer: @"Andere Klinik"] == 0;
+            NSLog( @"%@ 6: Klinik-Konfiguration %@, lokale Kopie r%@, Quelle http r%@, uebernommen Revision %ld (erwartet 6), Klinik-Knoten %@, eigener Knoten bleibt %@, r5 danach abgelehnt %@, andere Klinik beginnt bei 0 %@, Update-Pruefung aus %@", P,
+                  konf ? @"JA" : @"NEIN", r5[ @"Revision"] ?: @"-", r6[ @"Revision"] ?: @"-", (long) [d integerForKey: SekhmetClinicRevisionKey],
+                  [namen containsObject: @"Orthanc E2E"] ? @"JA" : @"NEIN", [namen containsObject: @"E2E eigen"] ? @"JA" : @"NEIN", r5abgelehnt ? @"JA" : @"NEIN", andereKlinikNull ? @"JA" : @"NEIN",
+                  [self klinikSchaltetUpdatePruefungAus] ? @"JA" : @"NEIN");
+            if( sekhvetTesthaken( "SEKHVET_CLINIC_BAD_SOURCE"))   // a source that is not reachable must not hold anything up
+            {
+                NSDate *t0 = [NSDate date];
+                NSData *nichts = [self leseKlinikQuelle: @(sekhvetTesthaken( "SEKHVET_CLINIC_BAD_SOURCE")) fehler: &f];
+                NSLog( @"%@ 7: unerreichbare Quelle -> nichts %@, nach %.1f s (%@)", P, nichts == nil ? @"JA" : @"NEIN", -[t0 timeIntervalSinceNow], f);
+            }
+        }
     }
     @catch( NSException *e) { NSLog( @"%@: AUSNAHME %@", P, e); }
     [d setPersistentDomain: schnappschuss forName: [self domainName]];

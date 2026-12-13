@@ -1,6 +1,8 @@
+<p><img src="sekhvet-wordmark.svg" alt="SekhVet" width="240"></p>
+
 # SekhVet — Anleitung (Deutsch)
 
-Version 1.1.3 · Stand 07.11.2026
+Version 1.2 · Stand 11.12.2026
 
 > **SekhVet ist ein veterinärmedizinischer DICOM-Viewer und kein zertifiziertes Medizinprodukt.**
 > Es ist weder FDA-cleared noch CE-gekennzeichnet und hat keine formale Validierung durchlaufen.
@@ -9,6 +11,18 @@ Version 1.1.3 · Stand 07.11.2026
 > Orientierungshilfen sind Hilfsmittel; Bildinterpretation und Diagnose bleiben in der
 > Verantwortung der Tierärztin oder des Tierarztes. SekhVet wird ohne Gewährleistung
 > bereitgestellt (GNU LGPL v3).
+
+> **Version 1.2.** Neu: **Befunde senden und ablegen** direkt aus SekhVet, mit dem Mailprogramm
+> nach Wahl (5.30); **Befundvorlagen in Pages** füllen Patientenzeile, Untersuchung und bei MRT die
+> **Sequenzliste** selbst aus, auf Wunsch mit einer **Vorlage je Praxis** (5.31); **Leistungen
+> erfassen** mit Monatsliste für Excel und Numbers (5.32); **DICOM Export** mit eigenen Dateinamen in
+> einen Ordner (5.33); **Lehrfälle** ablegen, durchsuchen und öffnen (5.34, 5.35); **Text direkt ins
+> Bild** (5.36) und **Screenshots mit Messwerten** (5.37); ein **Klinik-Profil**, das alle Macs einer
+> Klinik gleich einrichtet (5.26). Dazu die Patientensuche per DICOMweb (5.12), DICOM-Videos über das
+> Netz und C-GET mit streng standardtreuen PACS (Abschnitt 3), das Einrasten der MPR-Fenster an den
+> Bildschirmkanten (5.10) und 2D-Sync mit Versatz (⌥-Klick auf Sync). Sicherer: drei ungeschützte
+> Server aus Horos sind stillgelegt, neue Plugins laden erst nach Rückfrage (Abschnitt 3). SekhVet ist
+> ab 1.2 mit einer Developer ID signiert und von Apple notarisiert.
 
 > **Version 1.1.3.** Neu: **Studien als ZIP archivieren** (5.28) und **Anonymisieren** nach DICOM
 > PS3.15 Annex E (5.29); dazu „Don't use this screen“ je Monitor (5.14), MPR-Sync mit Versatz
@@ -48,19 +62,19 @@ kein Upstream-Beitrag.
 
 ## 3. Installation
 
-1. `SekhVet-1.1-build190-macOS.dmg` von der Releases-Seite
+1. `SekhVet-<Version>-build<N>-macOS.dmg` von der Releases-Seite
    https://github.com/3v3nFloW/sekhvet/releases laden und öffnen. Die Zip-Datei auf derselben
    Seite enthält dieselbe App, für alle, die das lieber mögen.
 2. Im geöffneten Fenster SekhVet auf den Ordner „Programme“ ziehen, danach das Laufwerk
    auswerfen. Liegt dort schon eine ältere SekhVet-Kopie: **zuerst beenden**, dann ersetzen. Laufen zwei Kopien mit
    eingeschaltetem DICOM-Listener gleichzeitig, meldet die zweite „DICOM Listener Error", weil der Empfangsport schon belegt ist.
-3. **Gatekeeper:** SekhVet ist ad hoc signiert, nicht notarisiert (kein Apple-Developer-Konto).
-   Der erste Start wird von macOS blockiert. Danach: **Systemeinstellungen › Datenschutz &
-   Sicherheit › „Trotzdem öffnen"**. Seit macOS 15 gibt es den Rechtsklick-Umweg nicht mehr.
-   Alternative im Terminal:
-   ```
-   xattr -d com.apple.quarantine /Applications/SekhVet.app
-   ```
+3. **Gatekeeper:** SekhVet ist seit 1.2 mit der Developer ID der Kappa1-VRS GmbH signiert und
+   von Apple notarisiert; macOS öffnet es beim ersten Start ohne Umweg (nur die übliche Frage, ob
+   ein aus dem Internet geladenes Programm geöffnet werden soll). *Bis 1.1.3 war SekhVet nur ad hoc
+   signiert und brauchte „Trotzdem öffnen“ oder `xattr`.* Wer von einer älteren Version kommt:
+   Weil sich die Signatur geändert hat, fragt macOS einmal neu nach den Freigaben (Ordner
+   „Dokumente“, lokales Netzwerk) und beim ersten Zugriff auf gespeicherte Passwörter nach dem
+   Schlüsselbund („Immer erlauben“).
 4. Beim ersten Zugriff auf den Ordner „Dokumente" fragt macOS nach Erlaubnis. „Erlauben" klicken,
    sonst bleibt das Fenster leer.
 5. **Beim ersten Start** zeigt SekhVet einmalig den Hinweis, dass es kein zertifiziertes
@@ -68,18 +82,38 @@ kein Upstream-Beitrag.
    kommt erst wieder, wenn sich sein Wortlaut ändert. Direkt danach fragt SekhVet einmal, ob es
    täglich auf GitHub nach Updates sehen darf („SekhVet can check GitHub once a day …“):
    **Check for Updates** oder **Don't Check**; umschaltbar später unter Preferences › General.
-6. Prüfsumme (optional): `shasum -a 256 SekhVet-1.1-build190-macOS.dmg` (oder die Zip)
+6. Prüfsumme (optional): `shasum -a 256 SekhVet-<Version>-build<N>-macOS.dmg` (oder die Zip)
    muss mit dem Wert auf der Releases-Seite übereinstimmen.
 
 **SekhVet neben Horos oder OsiriX:** SekhVet hat eine eigene Datenbank
 (`~/Documents/SekhVet Data`), eigene Einstellungen und einen eigenen Plugin-Ordner
-(`~/Library/Application Support/SekhVet/Plugins`); Web-Portal-Benutzer und Vorlagen liegen
-ebenfalls unter `~/Library/Application Support/SekhVet/` und starten leer. Horos und OsiriX
-bleiben unberührt und können parallel installiert bleiben. Alles, was eine URL mit `sekhvet://`
-öffnet, landet in SekhVet; `horos://` bleibt bei Horos. Den Befehl eines solchen Links führt
-SekhVet nur aus, wenn **Activate the URL support and HTTP XML-RPC Server** eingeschaltet ist
-(Preferences › Listener, ab Werk aus); sonst erscheint ein Hinweis, und es geschieht nichts
-*(seit Build 189; vorher lief der Befehl trotzdem)*.
+(`~/Library/Application Support/SekhVet/Plugins`). Horos und OsiriX
+bleiben unberührt und können parallel installiert bleiben. Links mit `sekhvet://` öffnen
+SekhVet, führen aber keinen Befehl aus *(seit 1.2; vorher nur mit eingeschaltetem XML-RPC-Server)*;
+`horos://` bleibt bei Horos.
+
+**Geerbte Server stillgelegt** *(seit 1.2)*: Den HTTP-XML-RPC-Server (Fernsteuerung, Port 8080),
+das Web-Portal (Port 3333) und die Bonjour-Datenbankfreigabe („Activate database sharing“,
+Port 8780) gibt es in SekhVet nicht mehr. Sie stammen aus Horos und hatten keinen ausreichenden
+Schutz: keine Anmeldung, ein Löschbefehl für die ganze Datenbank, ein Passwort, das nicht geprüft
+wurde. Ihre Schalter und der Reiter „Web Server“ sind ausgeblendet; war einer in einer älteren
+Version eingeschaltet, schaltet SekhVet ihn beim Start aus. Unverändert bleiben der DICOM-Listener,
+das Senden und das Finden anderer DICOM-Knoten per Bonjour. Ein Abruf per C-MOVE geht nur noch an
+Knoten, die unter **Preferences › Locations** eingetragen sind, nicht mehr an Knoten, die sich
+selbst per Bonjour angekündigt haben. Den Suchtext der Datenbanksuche, die Dateinamen von Berichten und die Patienten-ID im
+DICOMweb-Fenster schreibt SekhVet nicht mehr ins macOS-Systemlog, und Zwischendateien mit Patientendaten (SR-Ansicht, Bericht-Zip,
+entpackte Zips) liegen im privaten Temp-Ordner des Benutzers statt im für alle lesbaren `/tmp`.
+
+**Plugins: Rückfrage bei neuen und veränderten Plugins** *(seit 1.2)*: SekhVet bleibt offen für
+Horos-Plugins, auch für eigene und unsignierte. Ein Plugin läuft aber mit denselben Rechten wie
+SekhVet und kann alle Studien lesen und ändern. Darum lädt SekhVet kein Plugin mehr unbemerkt:
+Liegt beim Start ein neues Plugin im Plugin-Ordner, oder hat sich ein bekanntes seit der letzten
+Freigabe verändert, fragt SekhVet nach, mit Ordner und Signatur. **Load** gibt dieses Plugin auf
+diesem Mac frei. **Don't Load** verschiebt es nach „Plugins Disabled“; im Plugin Manager lässt es
+sich wieder einschalten, und das gilt dann als Freigabe. Keine Rückfrage gibt es für Plugins,
+die beim ersten Start mit 1.2 schon installiert sind, und für Plugins, die Sie per Doppelklick
+installieren und bestätigen. Die Freigaben gelten pro Mac
+und werden beim Einstellungs-Import nicht übernommen.
 
 **Netz: der DICOM-Listener ist ab Werk aus.** Eine frische Installation empfängt nichts, meldet
 sich nicht per Bonjour und beantwortet weder C-FIND noch C-GET; ihre Kennung im Netz ist eine
@@ -90,6 +124,20 @@ gibt es kein klassisches Query/Retrieve (die Abfrage meldet das). „Reset prefe
 den Listener wieder aus. SekhVet prüft keine Plugin-Updates; der Web-Reiter des Plugin-Managers
 ist leer.
 
+**DICOM-Videos** (z. B. Endoskopie; MPEG-2, MPEG-4 AVC/H.264, HEVC) empfängt und sendet SekhVet
+unverändert im Original, unabhängig von der eingestellten Kompression *(seit 1.2; vorher nur MPEG-2,
+empfangene HEVC-Videos gingen still verloren)*. Anzeigen kann SekhVet davon nur MPEG-2 (über VLC);
+H.264- und HEVC-Videos bleiben im Viewer schwarz. Nimmt die Gegenstelle ein Videoformat nicht an, lässt
+SekhVet nur diesen Clip aus, sendet alles andere und meldet es. **Abholen** einer Studie mit Clips aus einem PACS
+(C-MOVE oder C-GET) bringt die Clips mit *(seit 1.2; vorher scheiterte C-GET einer solchen Studie ganz)*.
+**Holt** ein anderer Rechner (ein PACS,
+ein Kollege) eine Studie bei SekhVet ab (C-MOVE/C-GET), kommen die Clips noch nicht mit; dann die Studie
+von SekhVet aus senden *(Abholen mit Clips ist für 1.3 geplant)*.
+
+**Abholen per C-GET bei streng standardtreuen PACS** *(seit 1.2)*: SekhVet meldet beim C-GET jetzt an, dass es
+die Bilder selbst entgegennimmt (SCP-Rollenauswahl), wie es der DICOM-Standard verlangt. Vorher kam von PACS,
+die das genau nehmen (z. B. dcm4chee), per C-GET kein einziges Bild an; C-MOVE und DICOMweb waren nicht betroffen.
+
 **Updates:** SekhVet kann einmal täglich auf GitHub nach einer neuen Version sehen (Frage beim
 ersten Start, umschaltbar unter Preferences › General). Geprüft wird höchstens alle 24 Stunden,
 etwa 15 Sekunden nach dem Start, und nur gegen reguläre Releases. Gibt es eine neuere Version,
@@ -98,8 +146,9 @@ Browser), **Release Notes**, **Later** und das Häkchen **Skip this version**. S
 nichts selbst: das DMG lädt und installiert man von Hand, ein neuer Build wird einfach über den
 alten kopiert (vorher beenden); Datenbank und Einstellungen bleiben erhalten. **SekhVet ›
 Check for Updates** prüft sofort und meldet „up-to-date (build N)“ oder „No Internet
-connection“; trägt ein Release keine Build-Nummer, sagt SekhVet, dass es den Stand nicht
-vergleichen kann, und bietet **Open Releases Page** an.
+connection“. Verglichen wird die Build-Nummer, wenn das Disk-Image eine trägt, sonst die Version
+(Tag `v1.2` gegen die Version unter **About SekhVet**); nur wenn beides fehlt, sagt SekhVet, dass
+es den Stand nicht vergleichen kann, und bietet **Open Releases Page** an.
 
 **Datenbank-Index:** Lässt sich der Index beim Start nicht öffnen, bietet der Dialog **Try
 Again**, **Reveal in Finder**, **Reset SQL Index…** und **Quit SekhVet**; vor einem Neuaufbau
@@ -424,10 +473,25 @@ Other Patient Names/IDs. Das Popup **Take identity from** übernimmt die Daten e
 Patienten, damit eine als „Notfall" registrierte Röntgenstudie unter dem richtigen Tier landet.
 Offene Viewer werden vorher geschlossen. Je Studie gilt **alles oder nichts**: vor dem Schreiben
 legt SekhVet eine Sicherungskopie der Dateien an, und die Datenbank wird erst geändert, wenn
-alle Dateien geschrieben sind; scheitert eine, kommt die Sicherung zurück. Abgelehnt werden
-verlinkte Studien, Studien aus entfernten Datenbanken, Namen mit Zeichen, die der Zeichensatz
-der Dateien nicht darstellen kann, fehlende Dateien und zu wenig freier Platz (Meldung sagt,
-warum). Ein PACS, das die Studie schon hat, behält den alten Namen.
+alle Dateien geschrieben sind; scheitert eine, kommt die Sicherung zurück. **Verlinkte Studien**
+(importiert mit „Copy links“, Dateien z. B. noch in Downloads) kopiert SekhVet nach Rückfrage zuerst
+in den Datenbankordner — wie *Copy Linked Files to Database Folder* — und schreibt nur die Kopien
+um; die Originale bleiben unverändert (Knopf „Copy and Rename“ bzw. „Copy and Unify“). Abgelehnt
+werden Studien aus entfernten Datenbanken, Namen mit Zeichen, die der Zeichensatz
+der Dateien nicht darstellen kann, fehlende Dateien (auch verlinkte, deren Original
+verschoben wurde) und zu wenig freier Platz (Meldung sagt, warum). Ein PACS, das die Studie schon hat, behält den alten Namen.
+
+**Patientenidentität vereinheitlichen (Unify patient identity).** Mehrere Studien markieren,
+Rechtsklick › *Unify patient identity*. Es öffnet dasselbe Fenster im Modus „Unify“: Das Popup
+**Take identity from** listet zuerst die Identitäten der markierten Studien (Name · ID ·
+Geburtsdatum, Studienbeschreibung), vorgewählt ist die zuletzt angeklickte; darunter alle
+Patienten der Datenbank. Die Felder bleiben editierbar — so lässt sich auch ein eigener Eintrag
+machen, etwa der Name aus der einen und die Patienten-ID aus der anderen Studie. Alle markierten
+Studien bekommen genau diese Identität; ein leeres Geburtsdatum entfernt es, damit sie danach als
+**ein** Patient erscheinen. Die Rückfrage zeigt jede Studie mit ihrer bisherigen Identität.
+Studien, die die gewählte Identität schon tragen, werden nicht umgeschrieben. Horos' Variante
+„Database only“ gibt es nicht mehr: SekhVet schreibt immer Dateien und Datenbank, sonst kommt
+der alte Name beim Neuindizieren oder Senden zurück.
 
 ### 5.10 Double MPR
 
@@ -448,6 +512,18 @@ Fadenkreuzpunkt, Ebenenlage, Schichtdicke, Rotation/Spiegelung und der Zoom je A
   schaltet ab, der nächste koppelt wieder absolut. Ein MPR-Fenster, das erst danach geöffnet wird,
   läuft nicht mit, bis man erneut ⌥-klickt. Wechselt man das Hanging-Protocol-Preset, gilt die
   Lage danach als neuer Versatz.
+- **Dasselbe in den 2D-Serien: ⌥-Klick auf Sync** (Toolbar des 2D-Viewers, Fenster derselben
+  Studie), z. B. Nativ- und Kontrastserie, die nicht genau übereinanderliegen. Sync ausschalten
+  (normaler Klick), in jeder Serie dieselbe Struktur einstellen, dann ⌥-Klick auf **Sync**: jedes
+  Fenster behält seine Schicht, der Knopf heisst jetzt **Offset Sync**. Ab dann folgt jede Serie
+  der anderen um dieselben **Millimeter**, nicht um dieselbe Bildzahl. Das passt auch bei
+  verschiedener Schichtdicke: 15 mm in einer 0,5-mm-Serie (30 Bilder) sind 15 mm in einer
+  0,8-mm-Serie (19 Bilder). ⌥-Klick bei laufendem Sync koppelt ebenfalls mit den Schichten, wie
+  sie gerade stehen; ein normaler Klick schaltet ab, der nächste koppelt wieder absolut. Ein
+  Hanging Protocol, das Sync neu setzt, beendet den Versatz. Fenster, die erst danach geöffnet
+  oder mit einer anderen Serie belegt werden, laufen absolut mit, bis man erneut ⌥-klickt. Bei
+  Fenstern verschiedener Studien bleibt es beim bisherigen Verhalten von Horos (Sync koppelt dort
+  immer mit dem Versatz beim Einschalten).
 - Schalter **WL/WW** in der MPR-Toolbar (hinter Zoom, Vorgabe aus): an = Fensterung (WL/WW) läuft
   zwischen allen MPR-Fenstern derselben Modalität mit — mit der Maus, per Taste oder über das
   WL/WW-Menü; auch zwischen zwei Untersuchungen (Vor-/Kontrollstudie). Beim Einschalten gibt das
@@ -468,6 +544,23 @@ Fadenkreuzpunkt, Ebenenlage, Schichtdicke, Rotation/Spiegelung und der Zoom je A
 - **Seiten tauschen:** **⌘H** oder der Toolbar-Knopf **Swap** lässt die beiden MPR-Fenster die
   Seite wechseln, samt ihrer 2D-Serien darunter; jedes MPR liegt danach wieder über seiner
   eigenen Serie (5.17).
+- **An den Bildschirmkanten einrasten** *(neu)*: ein MPR- oder 3D-Fenster an der Titelleiste an eine
+  Kante ziehen; ein blauer Rahmen zeigt, wo es landet, Loslassen setzt es dorthin. **Unten in der
+  Mitte** (mit etwas Spielraum um die Naht zwischen den beiden MPR) = die ganze Viewer-Fläche, z. B.
+  die vollen 2/3; **unten links / unten rechts** = die linke / rechte Hälfte der Viewer-Fläche, also
+  die Plätze von Double MPR. Liegt dort das andere MPR-Fenster, wechselt es auf die freie Hälfte. So
+  geht ein MPR auf die ganze Fläche und mit „unten links“ bzw. „unten rechts“ wieder zurück. Zieht man
+  ein so eingerastetes Fenster an der Titelleiste weg, bekommt es sofort seine Grösse von vorher
+  zurück (wie bei Magnet) und lässt sich frei absetzen. **Oben**
+  = ganzer Bildschirm, **linke / rechte Kante** = halber Bildschirm. Unter dem Datenbank-Teil des
+  Bildschirms gibt es keine Zone. Einstellung unter **Vet Tools › Display**, „Snap MPR windows at
+  the screen edges“: **Automatic** (Vorgabe) pausiert, solange Magnet, Rectangle, BetterSnapTool oder
+  Moom läuft, damit nicht zwei Programme gleichzeitig einrasten; daneben steht dann „paused: Magnet is
+  running“. **Always** rastet auch dann ein: Man lässt die andere App SekhVet ignorieren (bei Magnet
+  im Menü „Ignore SekhVet“) und hat für SekhVet die Zonen, die die Viewer-Fläche kennen. **Off**
+  schaltet das Einrasten ab. Ist in macOS „Fenster an Bildschirmränder ziehen, um sie zu
+  teilen“ eingeschaltet (Systemeinstellungen › Schreibtisch & Dock), bleiben oben, die Seiten und die
+  Ecken bei macOS; die Zonen unten bleiben SekhVet. **⇧⌘T** kachelt alle 3D-Fenster wie beim Öffnen.
 
 ### 5.11 Weitere MPR-Verbesserungen
 
@@ -522,6 +615,12 @@ DICOMweb, das gegen Orthanc, dcm4chee und andere Server läuft.
    Gezählt werden Bilder (Instanzen) wie auf dem Server: ein US-Cine-Loop zählt als ein Bild,
    nicht als seine Frames *(korrigiert in Build 187 — vorher konnte ein einziger Loop eine
    unvollständige US-Studie grün machen)*.
+   *Aufbau (neu in 1.2):* die Zeilen lesen sich von oben nach unten **Node** · **Patient** (Name,
+   Patienten-ID, Modalität, Institution, **Clear**, der blaue Knopf **Search**) · **Period**
+   (Popup und die beiden Datumsfelder) · **Auto-refresh**. Return in einem beliebigen Feld sucht
+   ebenfalls; **Clear** leert Name, ID und Modalität und setzt den Zeitraum auf Today. „The node
+   may have more“ erscheint nur noch, wenn der Server die Liste wirklich gekappt hat (300 Studien
+   oder seine Warnung 299).
 3. **Retrieve:** markierte Studien oder einzelne Serien per WADO-RS laden; die Bilder gehen in
    die Datenbank. Grosse Studien werden gestreamt, nicht ganz im Speicher gehalten. Liegt von
    der Auswahl schon etwas hier (grüne oder orange Kugel), fragt SekhVet: **Only missing parts**
@@ -582,6 +681,26 @@ DICOMweb, das gegen Orthanc, dcm4chee und andere Server läuft.
    Arbeitsspeicher entpacken, was ihn zum Absturz bringen kann. Kann der Server nicht
    komprimieren (Fehlerantwort oder abgebrochener Strom), holt SekhVet denselben Auftrag einmal
    unkomprimiert; die Statuszeile sagt es. Auch der automatische Abruf (6) folgt dem Häkchen.
+8. **Patient abfragen** *(neu in 1.2)*: wie „Query Selected Patient from Q&R Window“ in Horos,
+   aber per DICOMweb — alle Studien eines Patienten auf dem Server, jeden Datums, zum Holen bereit.
+   - **Aus der Datenbank:** Studie (oder eine ihrer Serien) markieren, Rechtsklick → **Query
+     Selected Patient via DICOMweb…**; ebenso unter **Vet Tools › DICOMweb: Query Selected
+     Patient…** oder mit **Shift-Klick** auf den Toolbar-Knopf **DICOMweb**. Gefragt wird der im
+     DICOMweb-Fenster gewählte Knoten.
+   - **In der Ergebnisliste:** Rechtsklick auf eine Studie → **All Studies of This Patient**.
+     Dasselbe Menü bietet **Retrieve (WADO-RS)** und **Copy Patient ID**.
+   - SekhVet sucht nach der **Patienten-ID** mit Zeitraum **Any date**; der Fenstertitel lautet
+     „— Patient <ID>“, die Statuszeile „Patient <ID>: N studies“. Eine Studie ohne Patienten-ID
+     wird stattdessen über den Namen gesucht; ohne ID und Namen wird nichts gesucht.
+   - **Mehrere Namen unter einer ID** (zwei Praxen vergeben dieselbe Nummer) meldet die
+     Statuszeile: „careful: 2 different patient names under this ID“. Vor dem Holen die Spalte
+     Name prüfen. Die Institutionsfilter (5) bleiben aktiv.
+   - Ihre Liste (Felder und Zeitraum, z. B. Today) bleibt gemerkt: **◀ Back to the List** neben
+     dem Knoten stellt sie wieder her und sucht neu. **Der Auto-Refresh (6) pausiert, solange ein
+     Patient gezeigt wird** — er ersetzt also weder die Patientenliste noch holt er mit
+     automatischem Abruf die ganze Krankengeschichte; die Statuszeile sagt „auto-refresh
+     paused“. Eine getippte Suche nach jemand anderem oder das Schliessen des Fensters führt
+     ebenfalls zur Liste zurück.
 
 Toolbar-Knöpfe **DICOMweb** (Abfrage) und **Send DICOMweb** in der Datenbank neben „Query".
 Die klassischen Horos-Locations (DIMSE) bleiben unverändert nutzbar.
@@ -609,11 +728,12 @@ Fotos, Screenshots, Laborbefunde und Überweisungen in die Studie legen.
 ### 5.14 Display (Vet Tools › Display (Screen Area, Annotations, MPR)…)
 
 - **Screen Area:** je Bildschirm festlegen, welchen Teil die Viewer-Fenster belegen
-  (Brüche wie „rechte 2/3" oder ein Pixelrechteck). Popup **Screen** in der Viewer-Toolbar
-  kachelt sofort. Ersetzt Magnet & Co. am breiten Monitor.
+  (Brüche wie „rechte 2/3" oder ein Pixelrechteck). Offene Viewer werden sofort neu gekachelt.
+  Ersetzt Magnet & Co. am breiten Monitor. *(Seit 1.2 nur noch hier; das Popup **Screen** in der
+  Viewer-Toolbar gibt es nicht mehr, es zeigte nicht immer den gültigen Wert.)*
 - **Arbeitsplätze — mehrere Monitore** *(neu in Build 188)*: Die Viewer-Fläche gilt je
   **Kombination angeschlossener Monitore**. Beispiel 2 × 27": Monitor 1 ganz, auf Monitor 2 nur
-  die linke Hälfte, die rechte bleibt frei für den Befund (ReportPilot, Pages). Am Laptop allein
+  die linke Hälfte, die rechte bleibt frei für den Befund (z. B. Pages oder Word). Am Laptop allein
   oder am 49-Zöller gelten wieder die dort gewählten Flächen. SekhVet erkennt die Monitore an
   Hersteller, Modell und Seriennummer, nicht an der Reihenfolge, in der macOS sie aufzählt; zwei
   baugleiche Monitore ohne Seriennummer unterscheidet es nach ihrer Lage (links/rechts). Je
@@ -631,9 +751,18 @@ Fotos, Screenshots, Laborbefunde und Überweisungen in die Studie legen.
     der Eintrag am letzten benutzten Monitor gesperrt. Zieht man ein Fenster von Hand hinüber,
     bleibt es dort; Viewer kommen beim nächsten Kacheln zurück. Dahinter steht dieselbe Liste wie
     **Screens used for viewers**, nur räumt jene Einstellung keine Fenster weg.
+  - **Teilfläche und Datenbankfenster** *(neu in 1.2)*: Horos hält den Monitor frei, auf dem das
+    Datenbankfenster steht. Hat ein Monitor des Arbeitsplatzes eine Teilfläche (Hälfte, Drittel,
+    Pixelrechteck), gilt das nicht mehr: Der Rest dieses Monitors ist der Platz für das
+    Datenbankfenster, und alle Monitore nehmen Viewer auf. Öffnet man weniger Serien, als Monitore
+    da sind, kommen sie zuerst auf die Monitore mit ganzer Fläche, dann auf die mit Teilfläche, je
+    von links nach rechts. Beispiel: links ein Monitor mit rechter Hälfte, rechts einer ganz — eine
+    einzelne Serie öffnet ganz auf dem rechten. Das Datenbankfenster gehört dann in die freie
+    Hälfte; dorthin gezogen, bleibt es je Arbeitsplatz dort. Mit lauter ganzen Flächen bleibt
+    alles wie in Horos.
   - **Identify Screens** blendet auf jedem Monitor für ein paar Sekunden Nummer, Name und
     Viewer-Fläche ein; die Fläche ist blau getönt, ein ausgelassener Monitor grau.
-  - **Use Front Viewer's Place** (auch im Popup **Screen** als **Use This Window's Place**):
+  - **Use Front Viewer's Place**:
     ein Viewer-Fenster dorthin ziehen und auf die Grösse bringen, wo die Viewer hin sollen,
     dann klicken. Liegt es nahe an einer Hälfte oder einem Drittel, rastet SekhVet darauf ein,
     sonst gilt das genaue Rechteck.
@@ -669,7 +798,7 @@ Fotos, Screenshots, Laborbefunde und Überweisungen in die Studie legen.
   MPR-Leiste (oder Vet Tools › Show Hidden Toolbar Buttons, **⌥⌘T**) klappt sie als Streifen unter der
   Leiste auf, voll bedienbar (Popups, Regler, Schalter). Esc, ein Klick ins Bild oder nochmals **More**
   klappt ihn zu; die Leiste selbst bleibt, wie sie ist.
-- **MPR:** Trefferzonen, statischer Cursor, MPR-Sync, Kachelung, Zoom-Sync, WL/WW-Sync, Ansichtsgrössen.
+- **MPR:** Trefferzonen, statischer Cursor, MPR-Sync, Kachelung, Einrasten an den Bildschirmkanten (5.10), Zoom-Sync, WL/WW-Sync, Ansichtsgrössen.
 - Die Bildschirm-Zeilen (Screen Area) folgen neu angeschlossenen Bildschirmen von selbst; die
   Werte gehören zum jeweiligen Arbeitsplatz (siehe oben).
 
@@ -778,16 +907,26 @@ der Serie im Fenster umgerechnet (trilinear geglättet, etwa 0,4 GB Speicher je 
   schaltet den Knopf wieder aus).
 - **Serie aufs Bild ziehen** fragt nicht mehr nach: Overlay aus → die Serie wird gezeigt wie in
   Horos; Overlay an → die Serie kommt dazu; liegt sie schon im Overlay → es wird nur
-  umgeschaltet. Ein Klick auf eine Miniatur zeigt die Serie immer normal und beendet das Overlay.
-- **▾ Auswahl** *(neu gestaltet in 1.1)*: Oben steht je Kern eine **Ein-Klick-Zeile**, z. B.
-  „Soft tissue: Native · Arterial · Venous“ — sie zeigt genau diese Serien. Darunter alle Serien
+  umgeschaltet. *Seit 1.1.4:* Passt die Serie nicht ins Overlay (andere Untersuchung oder
+  Modalität, schon vier Serien, anderer Bezugsrahmen), beendet SekhVet das Overlay und zeigt die
+  gezogene Serie — ohne Meldung, das Fenster muss nicht mehr geschlossen werden. Messungen bleiben
+  an der Bezugsserie gespeichert; ein offenes MPR- oder 3D-Fenster dieser Serie wird dabei
+  geschlossen. Ein Klick auf eine Miniatur zeigt die Serie immer normal und beendet das Overlay.
+- **▾ Auswahl** *(neu gestaltet in 1.1, Auswahlfenster neu in 1.2)*: Ein Klick auf **▾** öffnet ein
+  kleines Fenster, das **offen bleibt**, während Sie mehrere Serien an- und abhaken; jede Änderung
+  wirkt sofort, ein Klick daneben schliesst es. Oben steht je Kern ein **Ein-Klick-Knopf**, z. B.
+  „Soft tissue: Native · Arterial · Venous“ — er zeigt genau diese Serien. Darunter alle Serien
   der Untersuchung, gruppiert nach **Soft tissue / Bone / Lung**, mit einem Haken je Serie. Die
-  Serie, von der aus Sie gestartet haben, trägt „(base series)“ und lässt sich nicht abwählen.
+  Serie, von der aus Sie gestartet haben, trägt „(base series)“. Auch sie lässt sich abhaken
+  *(neu in 1.2)*: Sie verschwindet dann aus Chips und Durchschalten, bleibt aber die Bezugsserie
+  (ihr Raster gilt für alle Serien, die Messungen werden an ihr gespeichert) und belegt weiter
+  einen der vier Plätze. Ein Ein-Klick-Knopf ohne die Bezugsserie blendet sie ebenso aus. Eine
+  Serie bleibt immer sichtbar; zum Beenden **✕**. Das Ausblenden der Bezugsserie wird nicht gemerkt.
   Deckt eine Serie nur einen Teil davon ab, steht dahinter „· covers 37 %“. Abgewählte Serien
   bekommen keinen Chip und werden übersprungen (bleiben geladen). Sind schon vier Serien geladen,
   baut SekhVet das Overlay beim Anhaken neu auf, ohne die abgewählten. Bei CT merkt sich SekhVet die
   abgewählte **Art** (z. B. „Contrast bone“) und lädt sie beim nächsten Overlay gar nicht erst;
-  im Menü wieder anhakbar. Das Abwählen einer Serie, die nur einen Teil abdeckt, wird nicht gemerkt.
+  im Auswahlfenster wieder anhakbar. Das Abwählen einer Serie, die nur einen Teil abdeckt, wird nicht gemerkt.
 - **Serie ohne Bilder an dieser Stelle** *(neu in 1.1)*: Reicht die sichtbare Serie nicht bis zur
   aktuellen Schicht (z. B. ein KM-Thorax zu einem nativen Ganzkörper-CT), steht oben im Bild
   „Contrast: no images at this level“ statt einer leeren grauen Fläche.
@@ -936,8 +1075,11 @@ mit externem Bildschirm und Netzteil nicht.
 Damit eine Einrichtung bei einem Update nicht verloren geht und mehrere Rechner einer Praxis gleich
 eingestellt sind. Die Einstellungen sind in Gruppen geteilt, die man einzeln anhakt: **Opening
 protocols**, **Hanging protocols & orientation**, **Window rules & WL/WW presets**, **Display &
-annotations**, **Overlay & keys**, **Measurement tools** und **Network targets** (DICOM- und
-DICOMweb-Knoten). Netzwerkziele muss man beim Übernehmen eigens anhaken.
+annotations**, **Overlay & keys**, **Measurement tools**, **Network targets** (DICOM- und
+DICOMweb-Knoten) und *(neu in 1.2)* **Practices & report sending** (Praxen mit Stichworten,
+Mailadresse, Vorlagenname und Ordner sowie die Versand-Einstellungen; der eigene Basisordner und die
+Vorlagendateien selbst bleiben auf dem Rechner). Netzwerkziele und Praxen muss man beim Übernehmen
+eigens anhaken.
 
 **Nie enthalten:** Passwörter (sie bleiben im Schlüsselbund), Routing-Regeln, DICOM-Listener,
 Bonjour, Datenbankfreigabe, Web-Portal, Plugins, Datenbankorte, Bildschirmbereiche und
@@ -956,7 +1098,7 @@ Fensterpositionen. Unbekannte Einträge in einer Datei werden verworfen.
   legt die angehakten Gruppen dieses Rechners dort ab (die vorige Fassung bleibt daneben). Die
   anderen Rechner sehen beim Start und immer, wenn SekhVet in den Vordergrund kommt, nach, zeigen
   die Änderungen und fragen **Apply / Later / Reject**. Ab Werk wird immer gefragt; je Rechner lässt
-  sich „ohne Rückfrage übernehmen“ einschalten (Netzwerkziele nie automatisch). Es wird kein
+  sich „ohne Rückfrage übernehmen“ einschalten (Netzwerkziele und Praxen nie automatisch). Es wird kein
   Netzwerkport geöffnet und kein Dienst angekündigt.
 - **Neue Vorgaben bei Updates:** Bringt eine neue Version neue eingebaute Einstellungen für eine
   Gruppe, die Sie selbst geändert haben, fragt SekhVet einmal: **Replace / Not Now / View…**.
@@ -964,12 +1106,49 @@ Fensterpositionen. Unbekannte Einträge in einer Datei werden verworfen.
 - Einige Änderungen (Hanging-Protokolle, Tasten, Symbolleisten) wirken vollständig erst nach einem
   Neustart von SekhVet.
 
+**Klinik-Profil — alle Macs einer Klinik gleich einrichten** *(neu in 1.2)*
+
+Für Kliniken mit vielen Macs und mehreren Benutzern je Mac. Ein Klinik-Profil ist eine
+**signierte** Einstellungsdatei, die ein Administrator einmal je Mac installiert; danach übernimmt
+SekhVet jede neuere Fassung **beim Start von selbst**, für jeden Benutzer, ohne Rückfrage — auch
+Netzwerkziele und Praxen, weil die Signatur belegt, dass das Profil von der Klinik kommt.
+
+- **Profil erstellen:** Auf einem fertig eingerichteten Rechner **Export Vet Settings…**, dann mit
+  dem Skript `SekhVet/klinik/sekhvet-klinikprofil.py` aus dem Quellcode signieren:
+  `schluessel` (einmal je Klinik; der private Schlüssel bleibt beim Verantwortlichen und gehört
+  nie auf einen Klinik-Mac), `signieren --revision N` (jede neue Fassung braucht eine höhere
+  Revision), `paket` (Installationspaket mit Profil, öffentlichem Schlüssel, optional der
+  Bezugsadresse und SekhVet selbst).
+- **Installieren:** Das Paket legt alles unter `/Library/Application Support/SekhVet/Clinic` ab.
+  SekhVet vertraut dem Ordner nur, wenn er root gehört und für niemand anderen beschreibbar ist.
+  Für viele Macs am einfachsten aus der Ferne: `sudo installer -pkg <Paket>.pkg -target /` per
+  ssh, Apple Remote Desktop oder MDM. Ein Paket ohne Installer-Signatur („Developer ID
+  Installer“) sperrt macOS nach einem Download beim Doppelklick; über `installer` gibt es diese
+  Sperre nicht.
+- **Bezugsadresse (optional):** Ein Pfad (z. B. NAS) oder eine `http(s)`-Adresse (z. B. am
+  Orthanc). Beim Start liest SekhVet sie im Hintergrund (2 s Zeitlimit) und übernimmt eine neuere
+  gültige Revision. Adresse und Schlüssel stehen nur im installierten Paket; ein Profil kann sie
+  nicht ändern. Ist der Server nicht erreichbar oder stimmt die Signatur nicht, bleibt alles, wie es
+  ist — der Start wird nie aufgehalten.
+- **Verwaltete Einträge:** Knoten und Praxen aus dem Profil ersetzen gleichnamige Einträge; eigene
+  Einträge der Benutzer bleiben. Fehlt ein früher verwalteter Eintrag in einer neuen Revision, wird
+  er entfernt. Die übrigen Gruppen im Profil ersetzen die eigene Gruppe als Ganzes. Nach jeder
+  Übernahme zeigt SekhVet, was sich geändert hat; vorher wird gesichert.
+- **Nie im Profil:** dieselbe Liste wie oben — kein Passwort, kein Listener, kein AE-Titel (er kommt
+  vom Rechnernamen), keine Netzdienste, keine Plugins. Wer per C-MOVE oder C-GET aus einem PACS
+  abholt, schaltet den Listener darum in jedem Benutzerkonto selbst ein (Abschnitt 3); DICOMweb
+  (5.12) braucht ihn nicht.
+- **Update-Prüfung:** Das Paket kann sie abschalten (`--update-check off`), wenn die Klinik ihre
+  Macs selbst aktualisiert.
+- **Vet Tools › Vet Settings › Clinic Profile…** zeigt Klinik, Bezugsadresse, Revision und das
+  Ergebnis der letzten Prüfung; **Check Now** prüft sofort.
+
 ### 5.27 Einstellungen aus Horos / OsiriX übernehmen (File › Import oder Vet Tools) *(neu in 1.1.2)*
 
 Für den Umstieg auf einem Rechner, auf dem Horos oder OsiriX schon eingerichtet ist: Der Dialog
 **Import Settings from Horos / OsiriX…** liest deren Einstellungen und ergänzt SekhVet damit.
-Beim ersten Start öffnet er sich von selbst, wenn SekhVet noch keinen eigenen DICOM-Knoten hat
-und eine Quelle gefunden wird; später jederzeit über **File › Import** oder **Vet Tools**.
+Beim ersten Start öffnet er sich von selbst, wenn SekhVet noch keinen eigenen DICOM-Knoten hat,
+eine Quelle gefunden wird und kein Klinik-Profil (5.26) installiert ist; später jederzeit über **File › Import** oder **Vet Tools**.
 
 - **Quellen:** Horos (`org.horosproject.horos`, ältere Builds `com.horosproject.horos`), OsiriX und
   OsiriX Lite. Mehrere Treffer stehen in der Liste **Source**, die zuletzt geänderte zuerst.
@@ -1091,6 +1270,420 @@ Anhang E an, beim Speichern als Ordner, bei *Add* und *Replace* und beim Brennen
 - Private Tags behalten (nur für Sonderfälle, ab Werk aus):
   `defaults write vet.kappa1.sekhvet.horos SekhmetAnonymizeKeepPrivateTags -bool YES`.
 
+### 5.30 Befund senden und ablegen (Knopf „Send Report“, Kontextmenü oder Vet Tools) *(neu in 1.2)*
+
+Für alle, die ihre Befunde mit den Vorlagen am Knopf **Report** schreiben (Pages, Word, RTF): ein Klick
+macht aus dem Befund der gewählten Studie ein PDF, legt es im Ordner der überweisenden Praxis ab und
+öffnet eine fertige Mail an die Praxis. Abgeschickt wird nie automatisch.
+
+- **Praxen einrichten:** Vet Tools › *Report Sending Settings…* (oder *Settings…* im Dialog). Je Praxis:
+  Name, **Match words** (Stichworte, mit `;` getrennt, z. B. Praxisname und Name der Tierärztin), Adressen
+  (*To*, *Cc*), ein eigener Ordner und mehrere **Texte** (Titel, Betreff, Text); einer davon ist die
+  Vorgabe (*Use as Default*). Eine neue Praxis bekommt eine Kopie der allgemeinen Texte.
+- **Allgemein:** ein Ordner, in dem jede Praxis ihren Unterordner bekommt (wenn sie keinen eigenen hat),
+  das Muster für Unterordner (ab Werk `«year»`) und Dateinamen (ab Werk `«name» «studyDate» Report`),
+  welche Häkchen vorgewählt sind und ob der Versand in einem Kommentarfeld der Studie vermerkt wird.
+  Platzhalter für Ordner und Dateinamen: `«name» «patientID» «studyDate» «year» «month» «practice»
+  «today» «modality» «accession»`. Mail-Texte kennen die Platzhalter der Befundvorlagen (`«name»`,
+  `«date»`, `«referringPhysician»`, `«DICOM_FIELD:…»` …) und `«practice»`.
+- **Welche Praxis?** SekhVet vergleicht die Stichworte mit *Referring Physician* und *Institution* der
+  Studie. Vorgewählt wird nur, was eindeutig ist: genau eine Praxis passt, oder Sie haben für denselben
+  Zuweiser schon einmal gewählt und *Remember this practice* angehakt. Passen mehrere oder keine, wählen
+  Sie selbst — ein Befund an die falsche Praxis ist der Fehler, der nicht passieren darf. Das Häkchen
+  setzt sich nie von selbst: Eine von Hand gewählte Praxis gilt nur für diesen Befund, ausser Sie haken es an.
+- **Im Dialog** stehen Adresse, Betreff und Text fertig da und lassen sich ändern. Häkchen: *PDF
+  ablegen*, *Kopie des Befunddokuments ablegen* (die Pages-/Word-Datei wird **kopiert**, die Studie behält
+  ihren Befund), *PDF als DICOM-Serie in die Studie*. **File Only** legt nur ab, **File and Open Mail**
+  legt ab und öffnet die Mail.
+- **Eine Praxis, mehrere Adressen** (z. B. zwei Standorte, die gemeinsam abrechnen): mehrere Adressen
+  in *To*, mit `;` getrennt. Der Dialog zeigt dann unter *To* je Adresse ein Häkchen; die Mail geht nur
+  an die angehakten. Vorgewählt ist, was Sie für diese Institution zuletzt geschickt haben; beim ersten
+  Mal die Adresse, deren Name zur *Institution* der Studie passt (orange: bitte prüfen), sonst alle.
+  Das Feld *To* bleibt massgeblich und lässt sich weiter von Hand ändern; die Häkchen folgen ihm.
+- **Gleicher Name schon da:** nichts wird überschrieben, die neue Datei heisst `…_2.pdf`, `…_3.pdf`.
+- **Laufwerk nicht da** (NAS, externe Platte): SekhVet sagt es und legt nichts an.
+- **Mail-Programm:** ab Werk das Standard-Mailprogramm des Macs; ein anderes wählt man in *Report Sending
+  Settings* › *General* › **Mail program** (z. B. Proton Mail nur für Befunde, ohne den Mac umzustellen).
+  Der Dialog zeigt unten, welches Programm benutzt wird. **Apple Mail** und **Microsoft Outlook** (klassisch) bekommen Adressen, Betreff,
+  Text und das PDF als Anhang. Jedes andere Programm (z. B. Proton Mail, Spark, Gmail im Browser) kann
+  von aussen keinen Anhang übernehmen: es öffnet sich mit Adresse, Betreff und Text, und daneben erscheint
+  oben rechts das kleine Fenster **Report PDF**, das über allen Programmen schwebt. Das PDF darin in den
+  Entwurf ziehen — danach schliesst es sich von selbst (oder *Close*; *Show in Finder* zeigt die Datei). Das
+  PDF liegt zusätzlich in der Zwischenablage. Kann Mail oder Outlook den Entwurf nicht anlegen (nicht
+  erlaubt, keine Antwort), folgt derselbe Weg: die Mail öffnet sich mit Adresse, Betreff und Text, das PDF
+  wartet in diesem Fenster.
+- **Erster Einsatz:** macOS fragt, ob SekhVet Pages bzw. Mail steuern darf — *OK*. Ist der Befund in
+  Pages offen und nicht gesichert, bittet SekhVet zuerst um Cmd-S (sonst wären PDF und Kopie verschieden).
+- **Vermerk:** jede Ablage und jede vorbereitete Mail steht im Protokoll
+  (`~/Library/Application Support/SekhVet/Report Sending/log.plist`); der Dialog zeigt beim nächsten Mal
+  „Already done for this study …“. Ab Werk schreibt SekhVet zusätzlich „Report sent <Datum> <Praxis>“ in
+  das Feld *Comment 4* der Studie (als Spalte einblendbar) — nur wenn es leer ist oder schon einen solchen
+  Vermerk trägt, eigener Text wird nie überschrieben.
+- Die Praxisliste bleibt auf diesem Mac; sie gehört nicht zum Export der Vet-Einstellungen.
+- RTF-Befunde (TextEdit) werden von SekhVet selbst in PDF umgewandelt; Word- und ODT-Befunde ohne Word
+  bzw. LibreOffice ebenfalls, dann mit einfachem Layout.
+
+### 5.31 Befundvorlagen in Pages: Patientendaten automatisch *(neu in 1.2)*
+
+Der Knopf **Report** legt den Befund aus einer Pages-Vorlage an (Ordner `PAGES TEMPLATES` im
+SekhVet-Datenordner, Auswahl am Knopf). Seit 1.2 füllt SekhVet dabei **Vorlagen des heutigen
+Pages** aus: Pages öffnet die Kopie, SekhVet ersetzt die Platzhalter und sichert. Ein Wert übernimmt
+die Schrift und Farbe seines Platzhalters — wie der Platzhalter in der Vorlage aussieht, so sieht der
+Wert im Befund aus. Die Vorlage selbst bleibt unverändert (früher ersetzte Horos eine solche Vorlage
+beim ersten Gebrauch durch den eingebauten „Horos Basic Report“).
+
+- **Platzhalter** schreibt man in die Vorlage in `«…»` (die Zeichen « » am einfachsten aus dieser Tabelle kopieren):
+
+  | Platzhalter (deutsch / englisch) | Inhalt, z. B. |
+  |---|---|
+  | `«Patient»` / `«PatientLine»` | Huber «Minka», BKH, mk., 6M, 4,2 kg |
+  | `«Besitzer»` `«Tier»` `«Rasse»` `«Tierart»` | Huber · Minka · BKH · Katze |
+  | `«Geschlecht»` `«Alter»` `«Gewicht»` `«Geburtsdatum»` | mk. · 6M · 4,2 kg · 12.05.2026 |
+  | `«Untersuchungsdatum»` / `«StudyDate»` | 12.11.2026 |
+  | `«Untersuchungszeitpunkt»` | 12.11.2026 (Tierklinik Beispiel) |
+  | `«Modalität»` `«Region»` `«Untersuchung»` | CT · Thorax · CT. Thorax |
+  | `«Praxis»` `«Zuweiser»` `«Anamnese»` | Institution · Dr. Anna Muster · Feld *Additional Patient History* |
+  | `«PatientID»` `«Accession»` `«Heute»` | |
+  | `«Sequenzen»` / `«Sequences»` *(neu in 1.2)* | MRT: Nativ- und Kontrastsequenzen: T2W sagittal und transversal, FLAIR dorsal, T1W transversal; Kontrastsequenzen: T1W transversal, 3D SST1 dorsal |
+
+  Englische Namen: `«Owner» «Animal» «Breed» «Species» «Sex» «Age» «Weight» «BirthDate»
+  «StudyDateAndPlace» «Modality» «StudyDescription» «Examination» «Institution» «ReferringPhysician»
+  «History» «Today»`. Die Platzhalter der Horos-Vorlagen gelten weiter (`«name»`, `«patientID»`,
+  `«date»`, `«DICOM_FIELD:0010,2297»` …).
+- **Besitzer und Tier** kommen aus dem DICOM-Patientennamen, meist `Besitzer^Tier`
+  („Nachname,Vorname“ oder „Nachname Vorname“ vor dem `^`, Rasse oder Tierart dahinter, ein Name in
+  Anführungszeichen ist der Rufname), der Besitzer sonst aus *Responsible Person* (0010,2297).
+  Geschlecht m./mk./w./wk. aus *Patient's Sex* und *Sex Neutered*, Alter am Untersuchungstag (unter
+  2 Jahren in Monaten), Gewicht aus *Patient's Weight*.
+- **Was fehlt, fällt weg:** in `«Patient»` samt Komma; ein einzelner Platzhalter ohne Wert verschwindet,
+  der Rest wird von Hand nachgetragen. Ein unbekannter Platzhalter (Tippfehler) bleibt sichtbar stehen.
+- **`«Sequenzen»`** listet bei MRT-Studien die Sequenzen aus den Seriennamen: Gewichtung in der
+  üblichen Schreibweise (T2W, T1W, T2*, STIR, FLAIR, GE T2W, DWI, ADC; Gerätenamen wie 3D SST1 oder
+  3D HYCE bleiben), dahinter die Ebenen (sagittal, transversal, dorsal) — nur wenn sie im Seriennamen
+  stehen. Gleiche Sequenzen in mehreren Ebenen stehen zusammen. Nativ und nach Kontrastmittel werden
+  getrennt (aus dem Seriennamen, z. B. „post KM“, sonst aus dem Kontrastmittel-Feld des DICOM-Kopfs).
+  Übersichten (Localizer), Subtraktionen und Berichtsobjekte zählen nicht; einen unbekannten Namen
+  übernimmt SekhVet ohne Gerätekürzel, statt ihn wegzulassen. `«Sequences»` ist dieselbe Liste
+  englisch. Bei CT, Röntgen und Ultraschall bleibt der Platzhalter leer und verschwindet. Bitte im
+  Befund kurz prüfen — die Liste ist so gut wie die Seriennamen am Gerät.
+- **Studie ohne Beschreibung** *(neu in 1.2)*: Manche Geräte (z. B. das Esaote-MRT) schreiben keine
+  Studienbeschreibung; Horos zeigt dann „Unnamed“. Dieses Wort kommt nie in den Befund — `«Region»` und
+  `«Untersuchung»` nehmen dann die Region aus den Serien- und Protokollnamen (z. B. „Brain Small Coil“ →
+  Kopf, „HWSBWS“ → HWS-BWS, zwei Regionen „Kopf und HWS“). Ist keine erkennbar, steht nur die Modalität da
+  („MRT“). Eine vorhandene Studienbeschreibung geht immer vor.
+- Die **Mailtexte** von *Send Report* (5.30) kennen dieselben Platzhalter (ohne `«Sequenzen»`).
+- Beim ersten Mal fragt macOS, ob SekhVet Pages steuern darf — *OK*. Ohne diese Erlaubnis legt SekhVet
+  den Befund trotzdem an, nur ohne Patientendaten, und sagt es.
+- Vorlagen im alten Format (Pages '09) und Word/RTF/ODT gehen den bisherigen Weg.
+
+**Vorlage je Praxis** *(neu in 1.2, freiwillig)*: Haben überweisende Praxen ein eigenes
+Befundblatt, bekommt jede ihre Vorlage. Neue Vorlagen legt man einfach als `.pages`-Datei in
+`PAGES TEMPLATES`; der Name darf Punkte enthalten („Dr. Muster Befund“). Danach unter Vet Tools ›
+**Report Sending Settings…** › *Practices* bei der Praxis **Report template** wählen.
+
+- Ein **neuer** Befund mit dem Knopf **Report** nimmt dann die Vorlage der Praxis, zu der die Studie
+  gehört — gefunden wie bei *Send Report* (5.30): ein Stichwort passt nur auf diese Praxis, oder die
+  Praxis wurde beim Senden für diesen Zuweiser gemerkt. Gemerkt wird erst beim Senden; bei einem
+  neuen Zuweiser ohne eindeutiges Stichwort greift die Praxisvorlage also ab dem zweiten Befund.
+- Passt keine oder mehr als eine Praxis, hat die Praxis keine Vorlage oder wurde die Vorlage gelöscht,
+  gilt wie bisher die Standardvorlage. Eine am Knopf **Report** im Menü gewählte Vorlage geht immer vor.
+- Ein schon angelegter Befund bleibt, wie er ist — ausser man wählt beim Öffnen **New from Template**
+  (siehe unten).
+- Abschalten für alle Praxen: *General* › **Report templates** („A new report uses the template of
+  the study's practice“), ab Werk an — ohne Vorlage bei einer Praxis ändert sich ohnehin nichts.
+- Es gelten die Vorlagen des in den Horos-Einstellungen gewählten Berichtstyps (Pages oder Word).
+
+**Praxis einrichten, direkt von der Studie aus** *(neu in 1.2)*: Rechtsklick auf eine Studie ›
+**Set Up Practice for This Study…** öffnet ein kleines Fenster für die Institution (oder den Zuweiser)
+dieser Studie:
+
+- **Name** und **Match words** sind vorbelegt mit dem markantesten Wort der Institution — aus
+  „Muster Clinica Veterinaria“ wird „Muster“; allgemeine Wörter wie Clinica, Tierklinik, Praxis, AG,
+  GmbH zählen nicht. Ein kurzes Wort findet die Klinik auch, wenn ihr Name einmal anders geschrieben
+  ankommt.
+- Darunter steht sofort, was die Wörter finden: „Matches 8 studies: Muster Clinica Veterinaria (8).“
+  Passt ein Wort auch auf eine andere Praxis, warnt die Zeile — solche Studien bekommen keine Praxis.
+- Gibt es schon eine Praxis mit ähnlichem Namen, ist **Add to practice** vorgewählt: dann kommt nur das
+  Stichwort dazu, statt einer doppelten Praxis.
+- **To** (Mailadresse) und **Report template** gleich mit. **Add…** wählt ein Pages- oder Word-Dokument
+  irgendwo auf dem Mac; SekhVet legt eine **Kopie** in den richtigen Vorlagenordner der offenen
+  Datenbank, das Original bleibt, wo es ist.
+- SekhVet prüft die gewählte Vorlage ohne Pages: „SekhVet fills in: «Heute» «Patient» …“ — oder, in
+  Orange, dass sie **keine Platzhalter** hat und darum nichts ausgefüllt werden kann. **Copy Placeholders**
+  legt die Liste in die Zwischenablage; einfügen muss man sie selbst in Pages.
+
+**Nachfrage, wenn keine Praxis erkannt wird:** Gibt es schon Praxen, erkennt SekhVet aber zu einer
+Studie keine, fragt es beim **neuen** Befund (Knopf **Report**, Vorlage je Praxis an) und bei **Send
+Report**: **Set Up…** (das Fenster oben), **Later** (weiter wie bisher, Standardvorlage) oder **Don’t Ask
+Again** für diese Institution. Ohne Praxen fragt SekhVet nie. Zurücksetzen: *General* › **Ask Again**.
+
+**Befund schon da, Praxis hat eine andere Vorlage:** Wurde ein Befund mit einer anderen Vorlage
+angelegt, als die Praxis jetzt hat, fragt der Knopf **Report**: **Open Report** (wie bisher) oder **New
+from Template**. Beim Neuanlegen kommt der alte Befund zuerst in den Ordner `REPORTS REPLACED` neben
+`REPORTS` im Datenordner; nur wenn diese Kopie geprüft da ist, wird er ersetzt. Zurückholen geht über
+den Finder. Nach **Open Report** fragt SekhVet bei diesem Befund nicht mehr. Befunde, die vor dieser Funktion angelegt wurden, fragen
+nie.
+
+**Wenn Pages die Felder nicht übernimmt**, sagt SekhVet warum: Darf SekhVet Pages nicht steuern, führt
+**Open System Settings** direkt zu *Datenschutz & Sicherheit › Automation*; sonst hat Pages das Dokument
+nicht rechtzeitig gemeldet — dann von Hand ausfüllen. Der Befund wird in beiden Fällen in Pages nach
+vorne geholt. Läuft Pages beim Klick auf **Report** noch nicht, startet SekhVet es, wartet, bis es bereit ist,
+und versucht es bis zu dreimal — der erste Befund des Tages dauert deshalb ein, zwei Sekunden länger.
+
+### 5.32 Leistungen erfassen und Monatsliste (Excel / Numbers) *(neu in 1.2)*
+
+Wer seine Befunde verrechnet, hakt im Dialog **Send Report** (5.30) gleich an, was verrechnet wird.
+Am Monatsende macht SekhVet daraus eine Liste je Praxis: welche Leistung wie oft, mit Patient und
+Datum. Gezählt werden nur **Stückzahlen**, keine Preise.
+
+- **Codes festlegen:** *Report Sending Settings* › **Billing** — ein Code pro Zeile, so wie er auf der
+  Liste stehen soll (z. B. die Kategorien der eigenen Preisliste: `MRI 1`, `CT 2`, `X-ray 1`). Ab Werk
+  stehen Beispiele da (`X-ray`, `CT`, `MRI`, `Ultrasound`, `Second opinion`).
+- **Im Dialog** steht unter den Ablage-Häkchen die Tabelle **Billing**: Code anhaken, bei Bedarf die
+  **Menge** eintragen (eine Zahl tippen hakt den Code an). Mehrere Codes je Studie sind möglich.
+  **Not billed** für Fälle, die nichts kosten — sie erscheinen auf der Liste als „Not billed“.
+- **Vorschlag:** SekhVet hakt an, was zuletzt bei derselben Praxis und Modalität gewählt war. Bitte
+  prüfen — es ist nur ein Vorschlag.
+- **Befunddatum entscheidet den Monat:** eine Studie zählt im Monat, in dem sie zum ersten Mal mit
+  Leistung abgelegt oder gesendet wurde. Wird sie später noch einmal gesendet (Nachtrag, Korrektur),
+  zeigt der Dialog die erfassten Codes („Recorded on …“); eine Änderung **korrigiert** den Eintrag, der
+  Monat bleibt — so wird nichts doppelt verrechnet. Die Liste zeigt die Korrektur in der Spalte *Changed*.
+- **Monatsliste:** Vet Tools › **Monthly Billing (Excel / Numbers)…**, der Knopf im Reiter *Billing*
+  oder der Knopf **Billing** der Datenbank-Symbolleiste (Blatt mit Münzen; über *Symbolleiste anpassen…*
+  hineinziehen), Monat wählen, speichern — die Datei (`.xlsx`) öffnet sich in Excel oder Numbers.
+  - Blatt **Summary**: je Praxis jeder Code mit Menge und den Patienten (Befunddatum), danach
+    *Not billed*, *No code recorded* und die Zahl der Studien.
+  - Blatt **Details**: eine Zeile je Studie und Code — Befunddatum, Praxis, Patient (Besitzer «Tier»),
+    Patienten-ID, Untersuchungsdatum, Modalität, Untersuchung, Code, Menge, Status, Korrektur, Study UID;
+    mit Filter in der Kopfzeile.
+- **Nichts geht verloren:** eine Studie, die ohne Code gesendet oder abgelegt wurde, steht auf der Liste
+  als **No code recorded**. Wer den Code nie vergessen will: im Reiter *Billing* **Require a code**
+  anhaken — dann geht es erst weiter, wenn ein Code oder *Not billed* gewählt ist.
+- **Abschalten:** *Record billing codes* im Reiter *Billing* ausschalten — dann verschwindet die Tabelle
+  aus dem Dialog.
+- Die Einträge bleiben auf diesem Mac (`~/Library/Application Support/SekhVet/Report Sending/billing.plist`,
+  je Studie einer); sie gehören nicht zum Export der Vet-Einstellungen und nicht in die Horos-Datenbank.
+  Die Liste nimmt die heutigen Praxisnamen, auch wenn eine Praxis inzwischen umbenannt wurde.
+
+### 5.33 DICOM Export mit eigenen Dateinamen (Knopf „DICOM Export“ oder Kontextmenü) *(neu in 1.2)*
+
+Der Knopf **DICOM Export** in der Symbolleiste der Datenbank (gleich rechts neben dem Horos-Knopf
+„Export“) legt die gewählten Bilder als DICOM-Dateien in **einen** Ordner, mit Namen, die man selbst
+vergibt. Der Weg über Rechtsklick › *Export to DICOM File(s)* bleibt wie in Horos (Ordnerbaum
+Patient/Studie/Serie, Dateien `IM-0001-0001.dcm`, DICOMDIR).
+
+1. In der Datenbank eine oder mehrere Studien oder Serien wählen. Sind die Miniaturen aktiv (zuletzt
+   hineingeklickt), gelten die dort gewählten Bilder.
+2. **DICOM Export** klicken. Der Dialog zeigt je Serie eine Zeile mit Haken, alle angehakt.
+   Haken weg = Serie bleibt draussen; *All* / *None* für alle.
+3. **File name**: vorbelegt mit „Patient_Datum_Region“, z. B. `Muster Bello_2026-09-04_Thorax`. Die Region erkennt
+   SekhVet wie bei den Befundvorlagen (5.31) aus Serie oder Studie; ohne erkennbare Region bleibt sie weg. Ergeben zwei
+   Serien denselben Namen, hängt die Seriennummer an (`…_Thorax_3`).
+   Doppelklick (bei der ersten Zeile sofort bereit) und überschreiben. Die Spalte *Becomes* zeigt,
+   was entsteht:
+   - Serie mit **einem** Bild: der Name ist der Dateiname, `Bello Thorax LL.dcm`.
+   - Serie mit **mehreren** Bildern: `Name-0001.dcm`, `Name-0002.dcm` … in der Reihenfolge der
+     Bildnummern.
+   - „.dcm“ hängt SekhVet selbst an. Zeichen, die Mac oder Windows im Dateinamen nicht mögen
+     (`/ \ : * ? " < > |`), werden zu „-“.
+4. **Folder**: *Choose…* wählt den Zielordner. SekhVet merkt sich den letzten (ab Werk Schreibtisch).
+   Alle Dateien liegen direkt darin, ohne Unterordner.
+5. **Compression**: *As stored* = exakte Kopie aus der Datenbank (ab Werk), *Uncompressed* = für
+   Empfänger mit älterer Software. Komprimiert gespeicherte Bilder (JPEG, JPEG-LS, JPEG 2000, RLE) werden dabei
+   entpackt, mit denselben Pixelwerten wie in der Anzeige. Was sich nicht entpacken lässt, nennt SekhVet am Ende.
+6. **Pack into one ZIP** *(neu in Build 243)*: Haken setzen, dann landen alle Dateien flach in **einer** ZIP-Datei
+   (verlustfrei gepackt), Name vorbelegt mit „Patient_Datum“ und änderbar. Gibt es die ZIP schon, heisst die neue `…_2.zip`.
+   SekhVet merkt sich, ob der Haken gesetzt war.
+7. **Export**. Danach zeigt der Finder die Dateien bzw. die ZIP (Haken *Show in Finder afterwards*).
+
+**Nie überschreiben:** Liegt schon eine Datei gleichen Namens im Ordner (oder vergibt man denselben
+Namen zweimal), bekommt die neue `_2`, `_3` … Am Ende listet SekhVet, welche Dateien so umbenannt
+wurden. Gelöscht wird nichts. *Cancel* während des Exports hält nach der laufenden Datei an. Was
+schon kopiert ist, bleibt liegen.
+
+Die internen Horos-Serien (ROI-, Befund- und Fensterzustand-SR) erscheinen nicht in der Liste.
+Exportiert wird nur aus der lokalen Datenbank.
+
+### 5.34 Lehrfälle exportieren (Knopf „Teaching Case“ oder Kontextmenü) *(neu in 1.2)*
+
+Der Knopf **Teaching Case** in der Symbolleiste der Datenbank (rechts neben „DICOM Export“) legt einen Fall
+mit wenigen Klicks als Lehrfall ab: **eine ZIP-Datei** mit allen Bildern, dem Befund und einem kurzen
+Kommentar, einsortiert nach Modalität und Region.
+
+1. In der Datenbank die Studie wählen. Mehrere Studien **eines** Patienten (z. B. Kopf + HWS am MRT)
+   werden zusammen **ein** Fall; Studien verschiedener Patienten lehnt SekhVet ab.
+2. **Teaching Case** klicken. Der Dialog zeigt oben Patient, Modalität, Datum und Bildzahl.
+3. **Category**: Modalität (Radiography, CT, MRI, Ultrasound) und Region. SekhVet schlägt beides vor:
+   die Modalität aus den DICOM-Daten, die Region aus Studien- und Serienbeschreibung wie bei den
+   Befundvorlagen (5.31). Ohne erkannte Region steht „Choose…“, dann wartet der Knopf *Export*,
+   bis eine Region gewählt ist.
+
+   | Modalität | Regionen |
+   |---|---|
+   | Radiography | Thorax, Abdomen, Musculoskeletal, Head, Other |
+   | CT | Neuro, Head, Thorax, Abdomen, Musculoskeletal, Other |
+   | MRI | Neuro, Spine, Musculoskeletal, Other |
+   | Ultrasound | Abdomen, Other |
+
+4. **Species** / **Breed**: vorbelegt, soweit die DICOM-Daten sie kennen (die Rasse steht meist nur im
+   Röntgen); sonst aus der Liste (Dog, Cat, Horse, Rabbit, Other) wählen oder tippen.
+5. **Keywords**: Stichworte, mit Komma getrennt (`Lungenmetastasen, Osteosarkom`). Beim Tippen schlägt
+   SekhVet frühere Stichworte vor.
+6. **Comment**: ein paar Sätze zum Fall (landet als `comments.txt` im ZIP).
+7. **Report**: Hat die Studie einen Befund (Knopf „Report“), kommt er mit, als PDF und im Original.
+   Sonst mit **Add report PDF…** ein PDF (oder Pages/Word) wählen.
+   **Attachments**: weitere PDFs zum Fall, z. B. ein Paper oder die Krankengeschichte. Einfach aus dem
+   Finder (oder vom Schreibtisch) in die Liste ziehen oder mit **Add PDF…** wählen; **Remove** nimmt
+   markierte wieder heraus. Nur echte PDFs werden angenommen (SekhVet prüft den Inhalt, nicht nur die
+   Endung). Gleichnamige Dateien bekommen eine Nummer („Paper 2.pdf“).
+8. **Folder**: beim ersten Mal den eigenen Lehrfall-Ordner wählen, z. B. `TeachingCases/<Name>` auf der
+   Synology. SekhVet legt darin die Unterordner `<Modalität>/<Region>` selbst an.
+9. **Export**. Der Dialog schliesst sich, wenn die ZIP geschrieben **und nachgeprüft** ist.
+
+**Was entsteht:** `TeachingCases/<Name>/CT/Thorax/2026-11_CT-Thorax_Dog-Labrador_Lungenmetastasen.zip`
+(Monat, Kategorie, Tier, erstes Stichwort). Im ZIP: `comments.txt`, `case.json`, `report/report.pdf`,
+die Anhänge unter `attachments/` und `DICOM/S001 <Serie>/IM0001.dcm …` (bei mehreren Studien je Studie ein Unterordner). Neben der ZIP
+liegt dieselbe `case.json` noch einmal, damit man Fälle durchsuchen kann, ohne jede ZIP zu öffnen. Die
+Bilder sind **verlustfrei** gepackt und **nicht anonymisiert**: der Lehrfall-Ordner ist für den
+eigenen Bestand. Darauf weist der Dialog unten hin: den Ordner nur mit berechtigten Kollegen teilen. Zum
+Weitergeben an Kurse vorher anonymisieren (Horos-Knopf *Anonymize*).
+
+**In der Datenbank wiederfinden:** Die Studie bekommt in **Comments 3** einen Vermerk
+`TC: CT Thorax · Dog, Labrador · Lungenmetastasen` und erscheint im Album **Teaching Cases** (legt
+SekhVet beim ersten Export an). Das Suchfeld der Datenbank findet die Stichworte. Steht in Comments 3
+schon ein eigener Text, bleibt er stehen (das Album zeigt die Studie dann nicht).
+
+**Nochmals exportieren:** Ist die Studie schon ein Lehrfall, fragt SekhVet „Update it?“ und füllt den
+Dialog mit den früheren Angaben. Die bisherigen Anhänge stehen schon in der Liste; so lässt sich später
+noch ein Paper nachreichen. Die ZIP wird ersetzt; ändert sich Kategorie oder Stichwort, wandert sie in
+den neuen Ordner. Hat der Fall mehrere Studien und Sie haben nur einen Teil gewählt, fragt SekhVet zuerst:
+**Take … More Along** schreibt den Fall mit allen seinen Studien neu, **Only the Selected** behält nur
+Ihre Auswahl. Studien des Falls, die nicht in dieser Datenbank sind, werden genannt; sie fielen so oder so weg.
+
+**Sicherheit:** Fehlt eine Bilddatei, ist die Synology nicht verbunden oder zu wenig Platz frei, wird
+nichts abgelegt und nichts markiert. Halbe ZIP-Dateien bleiben nicht liegen.
+
+### 5.35 Lehrfälle durchsuchen und öffnen (Vet Tools › „Teaching Case Browser…“) *(neu in 1.2)*
+
+Der **Teaching Case Browser** zeigt alle Lehrfälle aus dem eigenen Lehrfall-Ordner **und** aus den
+Ordnern daneben, z. B. `Teaching Cases/Anna` und `Teaching Cases/Ben`. Man sieht also auch die
+Fälle der anderen. Öffnen: Knopf **Case Browser** in der Symbolleiste der Datenbank (Doktorhut mit Lupe, rechts neben
+„Teaching Case“), Menü **Vet Tools › Teaching Case Browser…** oder Rechtsklick in der Datenbank. Die SekhVet-Knöpfe der
+Symbolleiste (DICOMweb, Send DICOMweb, DICOM Export, Teaching Case, Case Browser, Send Report, Billing) haben
+farbige Symbole im Stil der Horos-Knöpfe; die DICOMweb-Knöpfe tragen eine kleine Weltkugel.
+
+1. Beim ersten Mal **Your Folder…** klicken und den **eigenen** Ordner wählen (`Teaching Cases/<Name>`),
+   nicht den Ordner aller Personen. Wer schon einen Lehrfall exportiert hat (5.34), hat ihn bereits:
+   Export und Browser teilen diese Einstellung. Liegt der Ordner auf der Synology, verbindet SekhVet sie
+   selbst, auch unterwegs über Tailscale.
+2. Die Liste zeigt Studiendatum, Person, Kategorie, Tierart/Rasse, Stichworte, Patient und ob der Fall
+   schon in dieser Datenbank ist (**In DB** ✓). **◐** heisst: ein Import dieses Falls wurde nicht fertig
+   (Platte voll, SekhVet beendet); **Open in Database** importiert dann den Rest. Ein Klick auf eine
+   Spalte sortiert.
+3. **Suchen**: alle Wörter im Suchfeld müssen vorkommen, in Kategorie, Tier, Rasse, Stichworten,
+   Kommentar, Patient, Studienbeschreibung oder Namen der Anhänge. Gross/klein und Akzente spielen keine Rolle
+   (`muller pleuraerguss` findet „Müller … Pleuraerguss“). Daneben filtern nach Person und Modalität.
+4. Unten steht der Kommentar zum gewählten Fall; **Show in Finder** zeigt die ZIP-Datei. Hat der Fall
+   Anhänge (Spalte 📎), öffnet **Open Attachments** sie in Vorschau. Das sind Kopien in
+   `~/Library/Caches/SekhVet/`; der Fall auf der Synology bleibt unverändert. Anhänge kommen nie als
+   Serie in die Datenbank.
+5. **Open in Database** (oder Doppelklick):
+   - Ist der Fall schon in der Datenbank (die eigenen Fälle immer), wählt SekhVet die Studie dort aus.
+   - Sonst wird die ZIP entpackt und die Bilder werden importiert. Danach trägt die Studie den Vermerk
+     `TC: …` in Comments 3 (Album **Teaching Cases**) und, wenn sie noch keinen Bericht hat, den Bericht
+     aus der ZIP. Der Import läuft im Hintergrund; der Browser meldet, wenn er fertig ist.
+
+Ein importierter Fall ist eine normale Studie: Entfernen wie jede andere Studie (Löschen in der
+Datenbank). Die ZIP auf der Synology bleibt davon unberührt.
+
+**Schlagwortkatalog und Bildpool** *(privater Testbau)*: Liegen im Ordner aller Personen
+(`Teaching Cases/`) die Dateien `katalog.json` und `bildpool-index.json`, sucht der Browser mit dem
+Katalog und zeigt zusätzlich die Fälle aus dem Bildpool (Person **Bildpool**).
+- Ein Suchwort findet seinen Begriff samt allen Synonymen und Kürzeln **und alle Begriffe darunter**:
+  `Trauma` findet auch „Fraktur, Tibia“, `Meningeom` auch „Meningiom“. Tierart und Modalität werden
+  erkannt: `Katze` heisst Tierart Katze (auch Kt/Kz im Ordnernamen), `Rö` heisst Röntgen. Unter dem
+  Suchfeld steht, wie die Suche erweitert wurde, z. B. „Trauma → trauma + fracture, luxation …“.
+- Neben dem Suchfeld filtern **Person**, **Tierart** (Hund, Katze, Pferd, Nutztiere, Exoten, unbekannt) und
+  **Modalität**. Jeder Eintrag zeigt, wie viele Treffer der aktuellen Suche er hat, z. B. „Cat (9)“: einfach
+  `Osteosarkom` suchen und dann eingrenzen.
+- Kurze Kürzel zählen nur als ganzes Wort, manche nur in genau dieser Schreibweise (`HD` =
+  Hüftgelenksdysplasie, `Hd` = Hund).
+- Fälle, in denen der Begriff nur im Bericht steht oder verneint ist („kein Ileus“, „Ileus NEIN“),
+  kommen zuletzt, mit Vermerk in der Spalte **Note**.
+- Bildpool-Fälle bleiben auf der Synology. **Open in Database** importiert eine **Kopie** der DICOM-Bilder
+  (ohne `TC:`-Vermerk); der Ordner im Bildpool wird nur gelesen. Fälle ohne DICOM (JPG, Präsentationen)
+  zeigt der Knopf im Finder.
+- Den Index baut ein Skript über den ganzen Bildpool neu. Neue Ordner kommen bis dahin nicht vor.
+
+### 5.36 Text direkt ins Bild schreiben (⌘T oder Text-Werkzeug) *(neu in 1.2)*
+
+Eine Textanmerkung schreibt man jetzt direkt ins Bild, ohne den Umweg über Doppelklick und ROI-Fenster:
+
+- **⌘T** (Vet Tools › Add Text Annotation): Der Text entsteht dort, wo der Mauszeiger über dem Bild steht.
+  Steht er nicht über einem Bild, landet er in der Mitte des vordersten 2D-Viewers. Steht er neben dem Bild
+  (schwarzer Rand), rückt der Text an den Bildrand, damit er beim Export nicht abgeschnitten wird.
+  Das Werkzeug bleibt, wie es war.
+- **Text-Werkzeug**, ein Klick ins Bild: An der Klickstelle öffnet sich sofort ein Eingabefeld.
+- **Doppelklick auf einen bestehenden Text**: Das Feld öffnet sich mit dem bisherigen Text markiert.
+  Tippen ersetzt ihn.
+
+Im Feld tippen, dann:
+
+| Taste / Aktion | Wirkung |
+|---|---|
+| ↩ (oder ⇥) | Text übernehmen |
+| Esc | abbrechen; ein neuer Text verschwindet wieder, ein bestehender bleibt unverändert |
+| Klick daneben, Mausrad | Text übernehmen, Feld schliesst |
+| ↩ bei leerem Feld | ein neuer Text verschwindet; ein geleerter bestehender Text wird gelöscht |
+
+So bleiben keine leeren Texte und keine „Double-Click to edit“-Reste in der Studie zurück.
+Farbe und Schriftgrösse eines Textes stellt man weiter im ROI-Fenster ein
+(ROI › ROI Info…, ⌘I). Für alle anderen ROI-Arten öffnet der Doppelklick das ROI-Fenster wie bisher.
+
+**Auch im MPR.** Klick mit dem Text-Werkzeug, Doppelklick und ⌘T wirken in den drei MPR-Ansichten genauso (⌘T: in
+der Ansicht unter dem Mauszeiger; steht er sonstwo auf dem MPR-Fenster, in der gewählten Ansicht). Der Doppelklick
+auf einen Text braucht im MPR ein ROI-Werkzeug (etwa das Text-Werkzeug); mit einem anderen Werkzeug vergrössert er die
+Ansicht wie bisher. Ein MPR-Text gehört zu der Schnittebene, auf der er geschrieben wurde: Verschiebt
+sich die Ebene (Mausrad, Fadenkreuz), verschwindet er wie in Horos. Ein offenes Feld schliesst dann mit.
+
+**⌘T war in Horos „Tile 2D Viewer Windows“.** Das Nebeneinanderlegen der 2D-Fenster liegt jetzt auf **⌃⌘T**
+(Menü Window). ⇧⌘T (3D-Fenster) und ⌥⌘T (verdeckte Symbolleisten-Knöpfe, 5.14) bleiben.
+
+### 5.37 Screenshot mit Messwerten (Knopf „Screenshot“, ⌃⌘3 / ⌃⌘4) *(neu in 1.2)*
+
+**Bildschirmfotos behalten jetzt die Messwerte.** Horos blendete die Zahlen der Messungen aus, solange ⌘ und ⇧
+gedrückt sind. Jedes Bildschirmfoto-Kürzel von macOS (⇧⌘3, ⇧⌘4, ⇧⌘5) beginnt mit diesen beiden Tasten, deshalb
+zeigte das Bild nur die Linie oder den Kreis, ohne Zahl. In SekhVet bleiben die Werte stehen. Wer das alte Verhalten
+will (Zahlen kurz ausblenden, um das Bild darunter zu sehen), schaltet es unter *Vet Tools › Display… › Measurements*
+ein: „Hide the measurement values while Cmd-Shift is held (Horos)“.
+
+Schneller geht es mit dem eigenen Screenshot von SekhVet. Das Bild kommt dabei aus dem Betrachter selbst, nicht vom
+Bildschirm: Messwerte und Beschriftungen sind immer dabei, macOS fragt nicht nach der Freigabe „Bildschirmaufnahme“,
+und andere Fenster darüber stören nicht.
+
+- **Knopf „Screenshot“** in der Symbolleiste des 2D-Viewers und des MPR (erscheint je einmal von selbst hinter
+  „Export“). Ein Klick macht, was eingestellt ist, ab Werk **Bereich**: Über dem Bild erscheint ein abgedunkelter
+  Rahmen, mit der Maus den Ausschnitt aufziehen, loslassen speichert. **Esc** oder ein blosser Klick bricht ab. Während
+  des Aufziehens steht die Grösse in Pixeln am Rahmen.
+  - **⌄ neben dem Knopf**: *Select Area…* (gestricheltes Rechteck) oder *Whole Image* (Sucherecken) = ganzes Bild der
+    Ansicht, bei mehreren Kacheln alle Kacheln. Die Wahl macht sofort ein Bild und **bleibt am Knopf**, das Symbol zeigt
+    sie an. Im selben Menü: *Screenshot Folder…*.
+  - **Im MPR** nimmt „ganzes Bild“ alle sichtbaren Ansichten so, wie sie im Fenster angeordnet sind; der Bereich wird
+    über allen Ansichten aufgezogen. Die farbigen Schnittlinien und die Messungen sind dabei, die rote Umrandung der
+    aktiven Ansicht nicht.
+- **Tastatur** (Menü *Vet Tools*): **⌃⌘3** ganzes Bild, **⌃⌘4** Bereich, angelehnt an ⇧⌘3/⇧⌘4 von macOS, immer fest,
+  unabhängig von der Wahl am Knopf. Sie wirken auf das vorderste Betrachterfenster, also auch auf ein MPR. Andere
+  Kürzel legt man unter *Systemeinstellungen › Tastatur › Tastaturkurzbefehle › App-Kurzbefehle* fest: Programm SekhVet,
+  Menütitel genau wie im Menü („Screenshot of the Image (with Measurements)“ bzw. „Screenshot of an Area…“).
+- **Ablage**: PNG mit dem Namen `SekhVet Screenshot 2026-12-02 at 12.43.52.png`. Nichts wird überschrieben, ein
+  zweites Bild derselben Sekunde heisst `… (2).png`. Unten im Viewer erscheint kurz „Screenshot saved: …“.
+- **Ordner**: ab Werk der Bildschirmfoto-Ordner von macOS (dort, wo auch ⇧⌘4 ablegt; sonst der Schreibtisch).
+  Ändern über *Vet Tools › Screenshot Folder…* oder ⌄ am Knopf (auch Rechtsklick): *Choose Folder…* oder zurück
+  *Use the macOS Screenshot Folder*.
+
+Das Bild hat die Pixel des Bildschirms (auf einem Retina-Bildschirm doppelt so viele wie Punkte), die rote Umrandung der
+aktiven Kachel ist nicht dabei. Für ein Bild in Originalauflösung oder als DICOM bleibt der Knopf „Export“ von Horos.
+
 ## 6. Bedienung, die anders ist als in Horos
 
 | Thema | Horos | SekhVet |
@@ -1100,11 +1693,12 @@ Anhang E an, beim Speichern als Ordner, bei *Add* und *Replace* und beim Brennen
 | Fenster aktiv machen | Rechtsklick/Scrollrad | auch Linksklick |
 | Messtext | Geneva 12 in ROI-Farbe | Helvetica Bold 14, weiss mit Kontur (umstellbar, 5.14) |
 | ROI-Werte im MPR | bleiben beim Umschalten des Schnittbilds stehen | rechnen bei jedem neuen Schnittbild neu |
-| Serie aufs Bild ziehen | ersetzt die Serie | ebenso; bei laufendem Overlay wird sie überlagert (5.20) |
+| Serie aufs Bild ziehen | ersetzt die Serie | ebenso; bei laufendem Overlay wird sie überlagert, passt sie nicht, ersetzt sie das Overlay (5.20) |
 | Taste `y` | Fadenkreuz im Orthogonal-MPR | ebenso; bei laufendem Overlay vorige Serie |
 | Hochstelltaste halten | — | freie Lupe, auch mit Messwerkzeug (5.21) |
 | Werkzeug Rotate | springt nahe der Bildmitte | gedämpft, folgt der Maus (5.23) |
 | Subtraktion | Schicht gleicher Nummer | Schicht am selben Ort (5.22) |
+| ⌥-Klick auf Sync (2D, gleiche Studie) | nur aus dem Aus-Zustand: relativ nach Bildnummer; bei laufendem Sync schaltet er aus | koppelt mit Versatz in mm, auch bei laufendem Sync; Knopf zeigt **Offset Sync** (5.10) |
 | DICOM-Listener | an, Port 11112 | ab Werk aus; einschalten unter Preferences › Listener (Abschnitt 3) |
 | Erscheinungsbild | folgt System | Dark als Vorgabe, umschaltbar |
 | Propagate settings | je nach Protokoll wieder an | bleibt aus, bis man es einschaltet |
@@ -1118,12 +1712,29 @@ Anhang E an, beim Speichern als Ordner, bei *Add* und *Replace* und beim Brennen
 | Datenordner | Horos Data | SekhVet Data |
 | Hilfe-Menü | Horos-Hilfe, Foren | Handbuch DE/EN als PDF, „Report a bug“ |
 | ⌘H | blendet das Programm aus | tauscht / rotiert Fenster (5.17) |
+| Text ins Bild | Klick setzt „Double-Click to edit“, Doppelklick öffnet das ROI-Fenster | Klick mit Text-Werkzeug oder ⌘T an der Maus, sofort tippen, ↩ (5.36) |
+| ⌘T | Tile 2D Viewer Windows | Text ins Bild (5.36); Tile 2D liegt auf ⌃⌘T |
+| ⌘⇧ halten | blendet die Messwerte aus (auch bei ⇧⌘3/4/5) | Messwerte bleiben; altes Verhalten schaltbar, eigener Screenshot ⌃⌘3/⌃⌘4 (5.37) |
 
 Alle SekhVet-Fenster öffnen sich innerhalb der Viewer-Fläche. Alle Toolbar-Knöpfe von SekhVet
 lassen sich über **Customize Toolbar** verschieben oder entfernen; neue Knöpfe erscheinen einmal
 automatisch, entfernt man sie, bleiben sie weg.
 
-## 7. Stand 1.1.3, Grenzen und bekannte Einschränkungen
+## 7. Stand 1.2, Grenzen und bekannte Einschränkungen
+
+**Neu in 1.2, erst an wenigen Geräten geprüft:**
+
+- **Befund senden und ablegen** (5.30) und **Pages-Vorlagen mit Patientendaten** (5.31): an einem
+  Gerät geprüft, auch mit Proton Mail (November 2026).
+- **Leistungen mit Monatsliste** (5.32): noch nicht im Praxisalltag erprobt.
+- **Lehrfälle** (5.34, 5.35): an einem Gerät mit einer Lehrfallsammlung auf einem NAS geprüft
+  (November 2026).
+- **Klinik-Profil** (5.26): in einer Testinstallation unter macOS 27 mit zwei Standardkonten und
+  einem Administratorkonto geprüft, noch nicht in einer Klinik (Dezember 2026).
+- **DICOM-Videos über das Netz** und **C-GET mit Rollenauswahl** (Abschnitt 3): im Testlabor gegen
+  dcm4chee-arc-light 5.34.2 und Orthanc geprüft (Dezember 2026).
+- **Einrasten an den Bildschirmkanten** (5.10), **Text direkt ins Bild** (5.36) und **Screenshot mit
+  Messwerten** (5.37): an einem Gerät geprüft (November/Dezember 2026).
 
 **Neu in 1.1.3, erst an wenigen Geräten geprüft:**
 
@@ -1173,8 +1784,8 @@ aber jung. Mit kritischem Blick benutzen und Auffälligkeiten melden:
   bei DICOMweb (5.12): seit Oktober 2026 an einem Gerät geprüft.
 - **Ultraschall-Kalibrierung vom Nachbarbild** (5.16): an einem Gerät geprüft, darum ab Werk nur
   für Mindray aktiv.
-- **Update-Prüfung** (Abschnitt 3): die Prüfung gegen GitHub lässt sich erst mit dem nächsten
-  Release im Alltag beurteilen.
+- **Update-Prüfung** (Abschnitt 3): seit 1.0 im Einsatz. Ein Fehler, durch den Versionen ohne
+  Build-Nummer im Dateinamen kein Update angeboten bekamen, ist seit 1.2 behoben.
 - **macOS 27:** in einer Testinstallation geprüft, auch Double MPR mit grossem CT und der
   Doppelklick-Zoom; der Alltag läuft unter macOS 26.
 
@@ -1193,7 +1804,6 @@ Feedback- und Beitragsfenster.
   gibt es in keinem der beiden Rechtsräume ein Zertifizierungsverfahren.
 - **Nur Apple Silicon**, macOS 12 oder neuer; praktisch getestet unter macOS 26 und 27.
 - **Empfang ab Werk aus:** der DICOM-Listener muss einmal eingeschaltet werden (Abschnitt 3).
-- **Nicht notarisiert:** Gatekeeper-Umweg beim ersten Start (Abschnitt 3).
 - **Alter Kern:** SekhVet ist ein Pflegefork ohne Modernisierung (OpenGL, kein Metal, kein
   Swift). Bekannte Horos-Eigenheiten bleiben. Dafür bleibt es kompatibel mit Horos-Plugins
   und der Horos-Bedienung.
@@ -1220,5 +1830,9 @@ einschliesslich aller Änderungen an Horos, liegt unter https://github.com/3v3nF
 Wer SekhVet nützlich findet, kann die Weiterentwicklung mit einem freiwilligen Beitrag
 mittragen: **Vet Tools › Contribute to SekhVet…** Der Betrag ist frei wählbar, es gibt keine
 Gegenleistung und keine Zusatzfunktionen dafür.
+
+SekhVet® ist eine in der Schweiz eingetragene Marke der Kappa1-VRS GmbH (Nr. 861124). Der Quellcode
+ist frei, der Name nicht: Wer SekhVet verändert weitergibt, gibt der eigenen Fassung bitte einen
+eigenen Namen.
 
 © 2026 Kappa1-VRS GmbH, Zürich. Horos und OsiriX sind Marken ihrer jeweiligen Inhaber.

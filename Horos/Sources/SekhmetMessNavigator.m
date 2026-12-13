@@ -2,6 +2,7 @@
  SekhVet Paket DO — Messungen-Navigator im 2D-Viewer. Siehe Header.
  ============================================================================*/
 
+#import "SekhmetSymbolFarben.h" // SekhVet Paket FV-3: Farbtupfer
 #import "SekhmetMessNavigator.h"
 #import "ViewerController.h"
 #import "DCMView.h"
@@ -629,30 +630,56 @@ static id mausBeobachter = nil;
 
 #pragma mark Symbolleiste
 
-+ (NSImage*) toolbarIcon   // drei Bildchen nebeneinander, im mittleren eine Messlinie, darunter die Schichtskala
++ (NSImage*) toolbarIcon   // drei Bildchen nebeneinander, im mittleren eine Messlinie (FV-3: gelb), darunter die Schichtskala
 {
     static NSImage *icon = nil;
     if( icon) return icon;
-    icon = [[NSImage alloc] initWithSize: NSMakeSize( 32, 32)];
-    [icon lockFocus];
-    [[NSColor blackColor] set];
-    NSBezierPath *rahmen = [NSBezierPath bezierPath];
-    [rahmen setLineWidth: 1.5];
-    [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 1.5, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
-    [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 11.75, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
-    [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 22, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
-    [rahmen stroke];
-    NSBezierPath *linie = [NSBezierPath bezierPath];
-    [linie setLineWidth: 2];
-    [linie moveToPoint: NSMakePoint( 13.5, 14)]; [linie lineToPoint: NSMakePoint( 18.5, 21)];
-    [linie stroke];
-    NSBezierPath *skala = [NSBezierPath bezierPath];
-    [skala setLineWidth: 1.2];
-    [skala moveToPoint: NSMakePoint( 1.5, 6)]; [skala lineToPoint: NSMakePoint( 30.5, 6)];
-    for( int k = 0; k <= 6; k++) { [skala moveToPoint: NSMakePoint( 1.5 + k * 29.0 / 6, 6)]; [skala lineToPoint: NSMakePoint( 1.5 + k * 29.0 / 6, k % 3 ? 8 : 9.5)]; }
-    [skala stroke];
-    [icon unlockFocus];
-    [icon setTemplate: YES];
+    icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL( NSRect rect) {
+        [SekhmetSymbolGrau() set];
+        NSBezierPath *rahmen = [NSBezierPath bezierPath];
+        [rahmen setLineWidth: 1.5];
+        [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 1.5, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
+        [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 11.75, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
+        [rahmen appendBezierPathWithRoundedRect: NSMakeRect( 22, 11.5, 8.5, 12) xRadius: 1.5 yRadius: 1.5];
+        [rahmen stroke];
+        NSBezierPath *skala = [NSBezierPath bezierPath];
+        [skala setLineWidth: 1.2];
+        [skala moveToPoint: NSMakePoint( 1.5, 6)]; [skala lineToPoint: NSMakePoint( 30.5, 6)];
+        for( int k = 0; k <= 6; k++) { [skala moveToPoint: NSMakePoint( 1.5 + k * 29.0 / 6, 6)]; [skala lineToPoint: NSMakePoint( 1.5 + k * 29.0 / 6, k % 3 ? 8 : 9.5)]; }
+        [skala stroke];
+        [SekhmetSymbolGelb() set];
+        NSBezierPath *linie = [NSBezierPath bezierPath];
+        [linie setLineWidth: 2];
+        [linie setLineCapStyle: NSLineCapStyleRound];
+        [linie moveToPoint: NSMakePoint( 13.5, 14)]; [linie lineToPoint: NSMakePoint( 18.5, 21)];
+        [linie stroke];
+        return YES;
+    }] retain];
+    return icon;
+}
+
++ (NSImage*) loeschenIcon   // SekhVet Paket FV-3: Papierkorb grau mit rotem x-Abzeichen
+{
+    static NSImage *icon = nil;
+    if( icon) return icon;
+    icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL( NSRect rect) {
+        NSImage *korb = [NSImage imageWithSystemSymbolName: @"trash" accessibilityDescription: nil];
+        NSImageSymbolConfiguration *k = [NSImageSymbolConfiguration configurationWithPointSize: 22 weight: NSFontWeightRegular];
+        k = [k configurationByApplyingConfiguration: [NSImageSymbolConfiguration configurationWithPaletteColors: @[ SekhmetSymbolGrau()]]];
+        korb = [korb imageWithSymbolConfiguration: k];
+        NSSize s = [korb size];
+        [korb drawInRect: NSMakeRect( 16 - s.width / 2, 16 - s.height / 2, s.width, s.height)];
+        [SekhmetSymbolRot() set];
+        [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect( 19, 1, 12, 12)] fill];
+        [[NSColor whiteColor] set];
+        NSBezierPath *x = [NSBezierPath bezierPath];
+        [x setLineWidth: 2];
+        [x setLineCapStyle: NSLineCapStyleRound];
+        [x moveToPoint: NSMakePoint( 22.5, 4.5)]; [x lineToPoint: NSMakePoint( 27.5, 9.5)];
+        [x moveToPoint: NSMakePoint( 27.5, 4.5)]; [x lineToPoint: NSMakePoint( 22.5, 9.5)];
+        [x stroke];
+        return YES;
+    }] retain];
     return icon;
 }
 
@@ -707,7 +734,7 @@ static id mausBeobachter = nil;
     [item setLabel: NSLocalizedString( @"Delete All", nil)];
     [item setPaletteLabel: NSLocalizedString( @"Delete All Measurements (SekhVet)", nil)];
     [item setToolTip: NSLocalizedString( @"Delete all measurements of this series (asks first; locked ones stay; Cmd-Z brings them back)", nil)];
-    [item setImage: [NSImage imageWithSystemSymbolName: @"trash" accessibilityDescription: [item label]]];
+    [item setImage: [self loeschenIcon]];   // SekhVet Paket FV-3: mit rotem Abzeichen
     if( vc)   // DO-3: fest an den eigenen Viewer gebunden (wie Horos' Knoepfe); die Suche ueber den Absender traf beim zweiten Viewer den ersten
     {
         [item setTarget: vc];

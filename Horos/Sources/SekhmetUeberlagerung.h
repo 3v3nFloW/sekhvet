@@ -62,7 +62,8 @@ extern NSString* const SekhmetOverlayKeyPrevKey;             // Taste "vorige Se
 + (void) schalte:(ViewerController*) v schritt:(int) schritt;
 + (BOOL) handleKeyEvent:(NSEvent*) e inView:(DCMView*) view;                 // DCMView und MPRDCMView
 + (BOOL) handwegFuerSerie:(DicomSeries*) s viewer:(ViewerController*) v;     // YES = SekhVet uebernimmt den Drop
-+ (int) handwegEntscheidFuerSerie:(DicomSeries*) s viewer:(ViewerController*) v; // 0 Horos zeigt, 1 ueberlagern, 2 Stapelserie anzeigen
++ (int) handwegEntscheidFuerSerie:(DicomSeries*) s viewer:(ViewerController*) v; // 0 Horos zeigt, 1 ueberlagern, 2 Stapelserie anzeigen, 3 Overlay beenden + zeigen (Paket EU)
++ (void) ersetzeStapel:(ViewerController*) v durchSerie:(DicomSeries*) s;    // SekhVet Paket EU: Overlay sauber beenden, dann zeigt Horos die Serie
 + (BOOL) istBereit:(ViewerController*) v;                                     // Knopf an, noch nichts gestapelt
 
 // ROI-Beschriftung (Haken in -[ROI prepareTextualData:])

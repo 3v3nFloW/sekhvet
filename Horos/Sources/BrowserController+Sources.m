@@ -65,6 +65,7 @@
 #import "NSHost+N2.h"
 #import "DefaultsOsiriX.h"
 #import "NSString+N2.h"
+#import "NSString+SymlinksAndAliases.h" // SekhVet: temp database of mounted media
 #import "WaitRendering.h"
 
 /*
@@ -1394,6 +1395,16 @@ static void* const SearchDicomNodesContext = @"SearchDicomNodesContext";
     if (type == MountTypeIPod) {
         path = devicePath;
         scan = NO;
+    }
+
+    // SekhVet: DicomDatabase resolves symlinks in its path (/var/folders -> /private/var/folders); the node must use the same
+    // spelling, otherwise the browser does not find the node of its database and saves the temp folder as a new local
+    // database ("SekhVet_<date>_..._XXXXXX DB" in Sources, one more each time a stick or CD is mounted)
+    if (scan) {
+        [[NSFileManager defaultManager] createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSString* resolved = [path stringByResolvingSymlinksAndAliases];
+        if (resolved.length)
+            path = resolved;
     }
     
     MountedDatabaseNodeIdentifier* bs = [[self class] localDatabaseNodeIdentifierWithPath:path description:description dictionary:dictionary];

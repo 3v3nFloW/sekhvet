@@ -46,6 +46,7 @@
 #import "DicomDatabase.h"
 #import "N2Debug.h"
 #import "N2Stuff.h"
+#import "SekhmetTesthaken.h"
 #undef verify
 #include "osconfig.h" /* make sure OS specific configuration is included first */
 
@@ -249,6 +250,71 @@ addPresentationContext(T_ASC_Parameters *params,
     return cond;
 }
 
+// SekhVet: Video-Transfersyntaxen (MPEG-2, MPEG-4 AVC/H.264, HEVC) koennen nicht umkodiert werden. Solche Dateien
+// werden im Original angeboten (eigener Praesentationskontext SOP-Klasse/Transfersyntax) und ohne Umwandlung gesendet.
+static OFBool sekhvetIstVideoXfer( const char *ts)
+{
+    static const char *video[] = { "1.2.840.10008.1.2.4.100", "1.2.840.10008.1.2.4.101", "1.2.840.10008.1.2.4.102", "1.2.840.10008.1.2.4.103", "1.2.840.10008.1.2.4.104", "1.2.840.10008.1.2.4.105", "1.2.840.10008.1.2.4.106", "1.2.840.10008.1.2.4.107", "1.2.840.10008.1.2.4.108" };
+    if( ts == NULL) return OFFalse;
+    for( size_t v = 0; v < sizeof( video) / sizeof( video[0]); v++) if( strcmp( ts, video[v]) == 0) return OFTrue;
+    return OFFalse;
+}
+static OFList<OFString> sekhvetVideoKontexte;    // Paare "SOP-Klasse\\Transfersyntax" der zu sendenden Videodateien
+// SekhVet 1.2 (Pruefung R4-1): nimmt die Gegenstelle die Video-Transfersyntax nicht an, wird nur dieser Clip ausgelassen.
+// Vorher fiel ASC_findAcceptedPresentationContextID auf einen unkomprimierten Kontext zurueck, DIMSE lehnte ab, und die
+// Sendung brach beim ersten Clip ab: alles danach blieb liegen, das Auto-Routing wiederholte sie ohne Aussicht.
+static const OFConditionConst sekhvetVideoAusgelassenC( OFM_dcmnet, 0x0FA1, OF_error, "SekhVet: receiver does not accept this video transfer syntax");
+static const OFCondition SEKHVET_VIDEO_AUSGELASSEN( sekhvetVideoAusgelassenC);
+
+// Meta-Kopf (Gruppe 0002, immer Explicit VR Little Endian) selbst lesen: das gebuendelte DCMTK kennt
+// MPEG-4/HEVC nicht (dcxfer.h endet bei MPEG-2) und hat kein ERM_metaOnly.
+static OFBool sekhvetMetaLesen( const char *fname, OFString& sop, OFString& ts)
+{
+    sop.clear(); ts.clear();
+    FILE *f = fopen( fname, "rb");
+    if( f == NULL) return OFFalse;
+    unsigned char b[16384];
+    size_t n = fread( b, 1, sizeof( b), f);
+    fclose( f);
+    if( n < 132 || memcmp( b + 128, "DICM", 4) != 0) return OFFalse;
+    size_t pos = 132;
+    while( pos + 8 <= n)
+    {
+        unsigned g = b[pos] | (b[pos+1] << 8), e = b[pos+2] | (b[pos+3] << 8);
+        if( g != 0x0002) break;
+        char vr0 = (char) b[pos+4], vr1 = (char) b[pos+5];
+        size_t len, wert;
+        OFBool lang = (vr0 == 'O' && (vr1 == 'B' || vr1 == 'W')) || (vr0 == 'U' && (vr1 == 'N' || vr1 == 'T')) || (vr0 == 'S' && vr1 == 'Q');
+        if( lang) { if( pos + 12 > n) break; len = b[pos+8] | (b[pos+9] << 8) | (b[pos+10] << 16) | ((size_t) b[pos+11] << 24); wert = pos + 12; }
+        else { len = b[pos+6] | (b[pos+7] << 8); wert = pos + 8; }
+        if( wert + len > n) break;
+        if( e == 0x0002 || e == 0x0010)
+        {
+            OFString v( (const char*) b + wert, len);
+            while( v.length() && (v[v.length()-1] == '\0' || v[v.length()-1] == ' ')) v.erase( v.length() - 1);
+            if( e == 0x0002) sop = v; else ts = v;
+        }
+        pos = wert + len;
+    }
+    return ts.length() > 0;
+}
+
+static void sekhvetSammleVideoKontexte( OFList<OFString>& dateien)
+{
+    sekhvetVideoKontexte.clear();
+    OFListIterator(OFString) d = dateien.begin();
+    while( d != dateien.end())
+    {
+        OFString ts, sop;
+        if( sekhvetMetaLesen( (*d).c_str(), sop, ts) && sekhvetIstVideoXfer( ts.c_str()) && sop.length())
+        {
+            OFString paar = sop + "\\" + ts;
+            if( !isaListMember( sekhvetVideoKontexte, paar)) sekhvetVideoKontexte.push_back( paar);
+        }
+        ++d;
+    }
+}
+
 static OFCondition
 addStoragePresentationContexts(T_ASC_Parameters *params, OFList<OFString>& sopClasses)
 {
@@ -343,7 +409,7 @@ addStoragePresentationContexts(T_ASC_Parameters *params, OFList<OFString>& sopCl
             return ASC_BADPRESENTATIONCONTEXTID;
         }
 
-        if (opt_combineProposedTransferSyntaxes) {
+        if (opt_combineProposedTransferSyntaxes || !sekhvetVideoKontexte.empty()) {   // SekhVet: Platz fuer die Video-Kontexte
             cond = addPresentationContext(params, pid, *s_cur, combinedSyntaxes);
             pid += 2;   /* only odd presentation context id's */
         } else {
@@ -364,6 +430,20 @@ addStoragePresentationContexts(T_ASC_Parameters *params, OFList<OFString>& sopCl
             }
         }
         ++s_cur;
+    }
+
+    // SekhVet: Videodateien im Original anbieten
+    OFListIterator(OFString) v_cur = sekhvetVideoKontexte.begin();
+    while( v_cur != sekhvetVideoKontexte.end() && cond.good())
+    {
+        if (pid > 255) {
+            errmsg("Too many presentation contexts");
+            return ASC_BADPRESENTATIONCONTEXTID;
+        }
+        size_t trenner = (*v_cur).find( "\\");
+        cond = addPresentationContext(params, pid, (*v_cur).substr( 0, trenner), (*v_cur).substr( trenner + 1));
+        pid += 2;
+        ++v_cur;
     }
 
     return cond;
@@ -764,6 +844,10 @@ storeSCU(T_ASC_Association * assoc, const char *fname)
     }
 	
 	
+	// SekhVet: Videodatei? Dann ohne Umwandlung im eigenen Kontext und dateibasiert (Bytes unveraendert) senden
+	OFString sekhvetSop, sekhvetTs;
+	OFBool sekhvetVideo = sekhvetMetaLesen( fname, sekhvetSop, sekhvetTs) && sekhvetIstVideoXfer( sekhvetTs.c_str());
+
 	/************* do on the fly conversion here*********************/
 	
 	//printf("on the fly conversion\n");
@@ -774,7 +858,7 @@ storeSCU(T_ASC_Association * assoc, const char *fname)
 	T_ASC_PresentationContext pc;
 	ASC_findAcceptedPresentationContext(assoc->params, presId, &pc);
 	DcmXfer proposedTransfer(pc.acceptedTransferSyntax);
-	 if (presId != 0)
+	 if (presId != 0 && !sekhvetVideo)     // SekhVet: Video nie umwandeln
 	 {
 		if (filexfer.isNotEncapsulated() && proposedTransfer.isNotEncapsulated())
 		{
@@ -826,7 +910,17 @@ storeSCU(T_ASC_Association * assoc, const char *fname)
 		fname = outfname;
 	}
 	
-    if (filexfer.getXfer() != EXS_Unknown)
+    if (sekhvetVideo)
+    {
+		presId = ASC_findAcceptedPresentationContextID(assoc, sopClass, sekhvetTs.c_str());
+        T_ASC_PresentationContext sekhvetPc;
+        if( presId == 0 || ASC_findAcceptedPresentationContext( assoc->params, presId, &sekhvetPc).bad() || strcmp( sekhvetPc.acceptedTransferSyntax, sekhvetTs.c_str()) != 0)
+        {
+            errmsg("SekhVet: receiver does not accept video %s for %s, clip skipped", sekhvetTs.c_str(), sopClass);
+            return SEKHVET_VIDEO_AUSGELASSEN;   // nur Video: die Verbindung bleibt, die naechste Datei geht weiter
+        }
+    }
+    else if (filexfer.getXfer() != EXS_Unknown)
 		presId = ASC_findAcceptedPresentationContextID(assoc, sopClass, filexfer.getXferID());
     else
 		presId = ASC_findAcceptedPresentationContextID(assoc, sopClass);
@@ -864,7 +958,7 @@ storeSCU(T_ASC_Association * assoc, const char *fname)
 
     /* finally conduct transmission of data */
     cond = DIMSE_storeUser(assoc, presId, &req,
-        NULL, dcmff.getDataset(), progressCallback, NULL,
+        sekhvetVideo ? fname : NULL, sekhvetVideo ? NULL : dcmff.getDataset(), progressCallback, NULL,
         opt_blockMode, opt_dimse_timeout,
         &rsp, &statusDetail, NULL, DU_fileSize(fname));
 
@@ -1040,6 +1134,7 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
 		_numberOfFiles = _filesToSend.count;
 		_numberSent = 0;
 		_numberErrors = 0;
+		_sekhvetVideoAusgelassen = 0;
 		_logEntry = nil;
 		
 		DcmFileFormat fileformat;
@@ -1560,7 +1655,11 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
 
         /* Set the presentation contexts which will be negotiated */
         /* when the network connection will be established */
-        cond = addStoragePresentationContexts(params, sopClassUIDList);
+        @synchronized( [DCMTKStoreSCU class])   // 1.2 review: the video list is file-static and sends run on several threads
+        {
+            sekhvetSammleVideoKontexte( fileNameList);     // SekhVet: Video im Original anbieten
+            cond = addStoragePresentationContexts(params, sopClassUIDList);
+        }
         if (cond.bad())
         {
             DimseCondition::dump(cond);
@@ -1646,7 +1745,12 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
             
             ++iter;
             
-            if (cond == EC_Normal)
+            if (cond == SEKHVET_VIDEO_AUSGELASSEN) // SekhVet 1.2: Clip auslassen, weiter mit der naechsten Datei
+            {
+                _sekhvetVideoAusgelassen++;
+                cond = EC_Normal;
+            }
+            else if (cond == EC_Normal)
                 _numberSent++;
             else
                 _numberErrors = _numberOfFiles - _numberSent;
@@ -1850,7 +1954,7 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
 		[userInfo setObject:[NSNumber numberWithInt:_numberErrors] forKey:@"ErrorCount"];
 		[userInfo setObject:[NSNumber numberWithInt:NO] forKey:@"Sent"];
 		
-		if( _numberSent != _numberOfFiles || localException != nil)
+		if( _numberSent + _sekhvetVideoAusgelassen != _numberOfFiles || localException != nil)
 		{
 			if( [operation isCancelled] || (operation == nil && [[NSThread currentThread] isCancelled]))
                 [userInfo setObject:@"Aborted" forKey:@"Message"];
@@ -1869,7 +1973,16 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
                 localException = [[NSException exceptionWithName:@"DICOM Network Failure (STORE-SCU)" reason:@"Unsuccessful Store Encountered, see Applications/Utilities/Console.app for more detailed informations." userInfo:nil] retain];
 		}
 		else
+		{
 			[userInfo setObject:@"Complete" forKey:@"Message"];
+			if( _sekhvetVideoAusgelassen > 0) // SekhVet 1.2: alles andere ist angekommen; erneut senden hilft nicht, also keine Ausnahme fuers Auto-Routing
+			{
+				_numberErrors = _sekhvetVideoAusgelassen;
+				[userInfo setObject:[NSNumber numberWithInt:_numberErrors] forKey:@"ErrorCount"];
+				NSLog( @"SekhVet DICOM send: %d video clip(s) skipped, the receiver does not accept their format; %d of %d files sent", _sekhvetVideoAusgelassen, _numberSent, _numberOfFiles);
+				[[AppController sharedAppController] notificationTitle: NSLocalizedString( @"DICOM Send", nil) description: [NSString stringWithFormat: NSLocalizedString( @"%@ not sent: the receiver does not accept this video format. Everything else was sent.", nil), N2LocalizedSingularPluralCount( _sekhvetVideoAusgelassen, NSLocalizedString( @"video clip", nil), NSLocalizedString( @"video clips", nil))] name:@"send"];
+			}
+		}
 		
 		[self updateLogEntry: userInfo];
 		
@@ -1935,5 +2048,30 @@ static OFCondition cstore(T_ASC_Association * assoc, const OFString& fname)
 	} @finally {
     }
 }
+
+
+#if SEKHVET_TESTHAKEN
+// SekhVet 1.2 Test R4-1: SEKHVET_VIDEO_SKIP_TEST="port|datei|datei|..." sendet die Dateien in dieser Reihenfolge an
+// 127.0.0.1:port (AE STORESCP) und meldet gesendet/ausgelassen/Fehler/Ausnahme. Gegenstelle: storescp ohne Video-Syntax.
++ (void) sekhmetDebugVideoSkip
+{
+    NSArray *teile = [[NSString stringWithUTF8String: sekhvetTesthaken( "SEKHVET_VIDEO_SKIP_TEST")] componentsSeparatedByString: @"|"];
+    if( [teile count] < 2) { NSLog( @"SekhVet Video-Skip-Test: FAIL bad argument"); return; }
+    [NSThread detachNewThreadWithBlock: ^{
+        @autoreleasepool {
+            NSMutableDictionary *xp = [NSMutableDictionary dictionaryWithObject: [NSNumber numberWithBool: NO] forKey: @"threadStatus"];
+            DCMTKStoreSCU *scu = [[DCMTKStoreSCU alloc] initWithCallingAET: @"SVSKIPTEST" calledAET: @"STORESCP" hostname: @"127.0.0.1"
+                                                                      port: [[teile objectAtIndex: 0] intValue]
+                                                               filesToSend: [teile subarrayWithRange: NSMakeRange( 1, [teile count] - 1)]
+                                                            transferSyntax: SendExplicitLittleEndian compression: 1.0 extraParameters: xp];
+            NSString *ausnahme = @"none";
+            @try { [scu run: nil]; }
+            @catch( NSException *e) { ausnahme = [e name]; }
+            NSLog( @"SekhVet Video-Skip-Test: files %d sent %d skipped %d errors %d exception %@", scu->_numberOfFiles, scu->_numberSent, scu->_sekhvetVideoAusgelassen, scu->_numberErrors, ausnahme);
+            [scu release];
+        }
+    }];
+}
+#endif
 
 @end

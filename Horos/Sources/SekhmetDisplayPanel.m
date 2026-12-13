@@ -2,7 +2,9 @@
  Sekhmet — Anzeige-Einstellungen. Siehe Header.
  ============================================================================*/
 
+#import "SekhmetSymbolFarben.h" // SekhVet Paket FV-3: Farbtupfer
 #import "SekhmetDisplayPanel.h"
+#import "SekhmetScreenshot.h" // SekhVet Paket FV
 #import "SekhmetMPRKategorie.h" // SekhVet Paket EH: Ansichtsgroessen-Gleichlauf einschalten
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ
 #import "SekhmetMessNavigator.h" // SekhVet Paket DO
@@ -17,6 +19,8 @@
 #import "DCMView.h"          // SekhVet Paket CD
 #import "ThumbnailsListPanel.h"     // SekhVet Paket EE: Breite der Miniaturen-Leiste
 #import "NSUserDefaults+OsiriX.h"  // SekhVet Paket EE: Bildschirme fuer Viewer
+#import "Window3DController.h"      // SekhVet Paket FX: only MPR/3D windows snap
+#import "SekhmetEinrasten.h"        // SekhVet Paket FX: zones and targets
 #if SEKHVET_TESTHAKEN
 #import "DicomDatabase.h"           // SekhVet Paket EK: Testschritt "open"
 #endif
@@ -31,6 +35,7 @@ NSString* const SekhmetMPRSyncWLWWKey = @"SekhmetMPRSyncWLWW"; // SekhVet Paket 
 NSString* const SekhmetMPRSyncLayoutKey = @"SekhmetMPRSyncLayout"; // SekhVet Paket EH
 NSString* const SekhmetMPRSyncSettingDidChangeNotification = @"SekhmetMPRSyncSettingDidChangeNotification"; // SekhVet Paket CS
 NSString* const SekhmetTile3DWindowsKey = @"SekhmetTile3DWindows";
+NSString* const SekhmetSnapZones3DKey = @"SekhmetSnapZones3D"; // SekhVet Paket FX
 NSString* const SekhmetAppearanceKey = @"SekhmetAppearance"; // SekhVet Paket N
 NSString* const SekhmetIconSetKey = @"SekhmetIconSet"; // SekhVet Paket EO
 NSString* const SekhmetModalityColorsKey = @"SekhmetModalityColors";
@@ -53,6 +58,7 @@ static SekhmetDisplayPanel *sekhmetDisplayPanel = nil;
 + (NSColor*) colorFromString:(NSString*) s fallback:(NSColor*) fb; // SekhVet Paket N
 + (NSString*) stringFromColor:(NSColor*) c withAlpha:(BOOL) withAlpha;
 - (void) sekhmetRedrawViewers;
+- (void) updateSnapStatus; // SekhVet Paket FX
 @end
 
 @implementation SekhmetDisplayPanel
@@ -398,6 +404,7 @@ static NSArray *sekhmetMonitorCache = nil;
     [nc addObserver: self selector: @selector(windowMovedForWorkplace:) name: NSWindowDidMoveNotification object: nil];
     [nc addObserver: self selector: @selector(windowMovedForWorkplace:) name: NSWindowDidResizeNotification object: nil];
     [self performSelector: @selector(recognizeWorkplace) withObject: nil afterDelay: 3];   // the database window is up by then
+    [SekhmetEinrasten start]; // SekhVet Paket FX
 }
 
 + (void) recognizeWorkplace
@@ -878,7 +885,7 @@ static NSData* sekhmetIconPixels( NSImage *img)
 + (float) contentHeight   // one row per screen on top of the fixed part
 {
     NSUInteger n = [[NSScreen screens] count];
-    return 484 + 66 + 30 + 30 + 30 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket EO: Zeile Toolbar pictures (+30); Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
+    return 484 + 66 + 30 + 30 + 30 + 22 + 22 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket FX: Einrast-Zeile (+22); Paket FV: Cmd-Shift-Zeile (+22); Paket EO: Zeile Toolbar pictures (+30); Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
 }
 
 - (id) init
@@ -959,7 +966,7 @@ static NSData* sekhmetIconPixels( NSImage *img)
     NSView *cv = [[self window] contentView];
     float y = [cv frame].size.height - 36;
 
-    [cv addSubview: [self label: NSLocalizedString( @"Viewer area per screen (tiling and toolbar respect it):", nil) frame: NSMakeRect( 20, y, 590, 20) bold: YES]];
+    [cv addSubview: [self label: NSLocalizedString( @"Viewer area per screen (open viewers are re-tiled at once):", nil) frame: NSMakeRect( 20, y, 590, 20) bold: YES]];
     // SekhVet Paket EE: the areas belong to this combination of monitors and come back whenever it is connected
     y -= 22;
     NSTextField *wp = [self label: [NSString stringWithFormat: NSLocalizedString( @"Remembered for this workplace: %@", nil), [SekhmetDisplayPanel workplaceName]] frame: NSMakeRect( 20, y, 590, 18) bold: NO];
@@ -1058,6 +1065,15 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [navigatorButton setToolTip: NSLocalizedString( @"A bar at the bottom of the 2D viewer shows every image of the series that has a measurement; a click goes there. Also switched by the toolbar button \"Measurements\".", nil)];
     [navigatorButton setTarget: self]; [navigatorButton setAction: @selector(navigatorChanged:)];
     [cv addSubview: navigatorButton];
+    // SekhVet Paket FV: Horos blendete die Messwerte aus, solange Cmd+Shift gedrueckt sind -- jedes macOS-Screenshot-Kuerzel beginnt damit
+    y -= 22;
+    cmdShiftButton = [[[NSButton alloc] initWithFrame: NSMakeRect( 200, y + 1, 400, 18)] autorelease];
+    [cmdShiftButton setButtonType: NSButtonTypeSwitch];
+    [cmdShiftButton setTitle: NSLocalizedString( @"Hide the measurement values while Cmd-Shift is held (Horos)", nil)];
+    [cmdShiftButton setFont: [NSFont systemFontOfSize: 12]];
+    [cmdShiftButton setToolTip: NSLocalizedString( @"Off (default): macOS screenshots (Shift-Cmd-3, -4, -5) keep the measurement values. On: the old Horos behaviour, the values disappear while Cmd and Shift are pressed.", nil)];
+    [cmdShiftButton setTarget: self]; [cmdShiftButton setAction: @selector(cmdShiftChanged:)];
+    [cv addSubview: cmdShiftButton];
     // SekhVet Paket CF (28.09.): Groesse der Lupe als eigener Punkt, Vorgabe um die Haelfte groesser (36 -> 55 %).
     // Gilt fuer beide Lupen (beim Messen und Shift), in 2D und MPR; die Pfeiltasten aendern denselben Wert.
     y -= 30;
@@ -1143,6 +1159,19 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [tileButton setFont: [NSFont systemFontOfSize: 12]];
     [tileButton setTarget: self]; [tileButton setAction: @selector(tileChanged:)];
     [cv addSubview: tileButton];
+    y -= 22;
+    [cv addSubview: [self label: NSLocalizedString( @"Snap MPR windows at the screen edges:", nil) frame: NSMakeRect( 36, y, 236, 18) bold: NO]]; // SekhVet Paket FX
+    snapZonesPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 272, y - 2, 120, 22) pullsDown: NO] autorelease];
+    [[snapZonesPopup cell] setControlSize: NSControlSizeSmall];
+    [snapZonesPopup setFont: [NSFont systemFontOfSize: [NSFont smallSystemFontSize]]];
+    [snapZonesPopup addItemsWithTitles: [NSArray arrayWithObjects: NSLocalizedString( @"Off", nil), NSLocalizedString( @"Automatic", nil), NSLocalizedString( @"Always", nil), nil]];
+    [snapZonesPopup setToolTip: NSLocalizedString( @"Drag an MPR or 3D window by its title bar to an edge; a frame shows where it will land. Bottom middle: the whole viewer area, bottom left / right: its left / right half (the Double MPR places, the other window swaps). Top: the whole screen, left / right edge: half the screen. Dragging a snapped window away gives it its size back.\n\nAutomatic: paused while Magnet, Rectangle, BetterSnapTool or Moom is running. Always: SekhVet snaps even then; tell that app to ignore SekhVet. When the macOS setting \"Drag windows to screen edges to tile\" is on, top, sides and corners stay with macOS.", nil)];
+    [snapZonesPopup setTarget: self]; [snapZonesPopup setAction: @selector(snapZonesChanged:)];
+    [cv addSubview: snapZonesPopup];
+    snapStatusField = [self label: @"" frame: NSMakeRect( 398, y, 204, 18) bold: NO];
+    [snapStatusField setFont: [NSFont systemFontOfSize: 11]];
+    [snapStatusField setTextColor: [NSColor secondaryLabelColor]];
+    [cv addSubview: snapStatusField];
     y -= 22;
     zoomSyncButton = [[[NSButton alloc] initWithFrame: NSMakeRect( 36, y, 560, 18)] autorelease]; // SekhVet Paket P
     [zoomSyncButton setButtonType: NSButtonTypeSwitch];
@@ -1236,6 +1265,8 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [annotationPopup selectItemAtIndex: MIN( 3, MAX( 0, [d integerForKey: SekhmetAnnotationBackgroundKey]))];   // SekhVet Paket CS: clamped like the other popups
     [syncButton setState: [d boolForKey: SekhmetMPRSyncKey] ? NSControlStateValueOn : NSControlStateValueOff];
     [tileButton setState: [d boolForKey: SekhmetTile3DWindowsKey] ? NSControlStateValueOn : NSControlStateValueOff];
+    [snapZonesPopup selectItemAtIndex: MIN( MAX( [d integerForKey: SekhmetSnapZones3DKey], 0), 2)]; // SekhVet Paket FX
+    [self updateSnapStatus];
     [zoomSyncButton setState: [d boolForKey: @"syncZoomLevelMPR"] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket P
     [wlwwSyncButton setState: [d boolForKey: SekhmetMPRSyncWLWWKey] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket EC
     [layoutSyncButton setState: [d boolForKey: SekhmetMPRSyncLayoutKey] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket EH
@@ -1265,6 +1296,7 @@ static NSData* sekhmetIconPixels( NSImage *img)
     id lupe = [d objectForKey: @"SekhmetMessLupe"];
     [measureLoupeButton setState: (lupe == nil || [lupe boolValue]) ? NSControlStateValueOn : NSControlStateValueOff];
     [navigatorButton setState: [SekhmetMessNavigator eingeschaltet] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket DO
+    [cmdShiftButton setState: [SekhmetScreenshot cmdShiftBlendetAus] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket FV
 
     // SekhVet Paket CJ
     [overlayNextField setStringValue: [d stringForKey: SekhmetOverlayKeyNextKey].length ? [d stringForKey: SekhmetOverlayKeyNextKey] : @"<"];
@@ -1354,6 +1386,11 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [overlayPrevField setStringValue: b];
 }
 
+- (IBAction) cmdShiftChanged:(id) sender // SekhVet Paket FV
+{
+    [[NSUserDefaults standardUserDefaults] setBool: [cmdShiftButton state] == NSControlStateValueOn forKey: SekhmetCmdShiftHidesLabelsKey];
+}
+
 - (IBAction) measureLoupeChanged:(id) sender
 {
     [[NSUserDefaults standardUserDefaults] setBool: [measureLoupeButton state] == NSControlStateValueOn forKey: @"SekhmetMessLupe"];
@@ -1439,17 +1476,18 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [[[BrowserController currentBrowser] databaseOutline] setNeedsDisplay: YES];
 }
 
-+ (NSImage*) swapMPRIcon // SekhVet Paket BW-2: zwei Fensterrahmen nebeneinander, darueber ein Doppelpfeil
++ (NSImage*) swapMPRIcon // SekhVet Paket BW-2: zwei Fensterrahmen nebeneinander, darueber ein Doppelpfeil; FV-3: Pfeil blau
 {
     static NSImage *icon = nil;
     if( icon) return icon;
     icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL(NSRect r) {
-        [[NSColor blackColor] set];
+        [SekhmetSymbolGrau() set];
         NSBezierPath *f = [NSBezierPath bezierPath];
         [f setLineWidth: 2.0];
         [f appendBezierPathWithRect: NSMakeRect( 3, 4, 11, 14)];
         [f appendBezierPathWithRect: NSMakeRect( 18, 4, 11, 14)];
         [f stroke];
+        [SekhmetSymbolBlau() set];
         NSBezierPath *a = [NSBezierPath bezierPath];
         [a setLineWidth: 2.0];
         [a moveToPoint: NSMakePoint( 7, 25)]; [a lineToPoint: NSMakePoint( 25, 25)];
@@ -1460,16 +1498,15 @@ static NSData* sekhmetIconPixels( NSImage *img)
         [h fill];
         return YES;
     }] retain];
-    [icon setTemplate: YES];
     return icon;
 }
 
-+ (NSImage*) crosshairIcon // SekhVet Paket AH: Kreis mit vier Strichen und freier Mitte, wie ein Zielfernrohr
++ (NSImage*) crosshairIcon // SekhVet Paket AH: Kreis mit vier Strichen und freier Mitte, wie ein Zielfernrohr; FV-3: roter Mittelpunkt
 {
     static NSImage *icon = nil;
     if( icon) return icon;
     icon = [[NSImage imageWithSize: NSMakeSize( 32, 32) flipped: NO drawingHandler: ^BOOL(NSRect r) {
-        [[NSColor blackColor] set];
+        [SekhmetSymbolGrau() set];
         NSPoint c = NSMakePoint( 16, 16);
         NSBezierPath *p = [NSBezierPath bezierPath];
         [p setLineWidth: 2.2];
@@ -1479,10 +1516,10 @@ static NSData* sekhmetIconPixels( NSImage *img)
         [p moveToPoint: NSMakePoint( c.x + 14, c.y)]; [p lineToPoint: NSMakePoint( c.x + 4, c.y)];
         [p moveToPoint: NSMakePoint( c.x - 14, c.y)]; [p lineToPoint: NSMakePoint( c.x - 4, c.y)];
         [p stroke];
-        [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect( c.x - 1.5, c.y - 1.5, 3, 3)] fill];
+        [SekhmetSymbolRot() set];
+        [[NSBezierPath bezierPathWithOvalInRect: NSMakeRect( c.x - 2.5, c.y - 2.5, 5, 5)] fill];
         return YES;
     }] retain];
-    [icon setTemplate: YES];
     return icon;
 }
 
@@ -1521,7 +1558,8 @@ static NSData* sekhmetIconPixels( NSImage *img)
     BOOL zurueck = [SekhmetDisplayPanel screenIsLeftOut: s];
     [SekhmetDisplayPanel storeValue: [NSNumber numberWithInteger: [SekhmetDisplayPanel modeForIndex: [sender indexOfSelectedItem]]]
                           forScreen: s defaultsKey: SekhmetScreenAreasKey];
-    if( zurueck) [SekhmetDisplayPanel setScreen: s leftOut: NO];
+    if( zurueck) [SekhmetDisplayPanel setScreen: s leftOut: NO];   // re-tiles itself
+    else if( [[ViewerController getDisplayed2DViewers] count]) [[AppController sharedAppController] tileWindows: nil]; // SekhVet Paket GI: what the toolbar popup did
 }
 
 - (IBAction) identify:(id) sender // SekhVet Paket EE
@@ -1544,7 +1582,10 @@ static NSData* sekhmetIconPixels( NSImage *img)
 
 - (IBAction) rectChanged:(id) sender
 {
-    [SekhmetDisplayPanel storeValue: [sender stringValue] forScreen: [self screenForRow: [sender tag]] defaultsKey: SekhmetScreenAreaRectsKey];
+    NSScreen *s = [self screenForRow: [sender tag]];
+    [SekhmetDisplayPanel storeValue: [sender stringValue] forScreen: s defaultsKey: SekhmetScreenAreaRectsKey];
+    if( [SekhmetDisplayPanel modeForScreen: s] == SekhmetAreaPixelRect && [[ViewerController getDisplayed2DViewers] count])
+        [[AppController sharedAppController] tileWindows: nil]; // SekhVet Paket GI: a new rectangle applies at once
 }
 
 - (IBAction) annotationChanged:(id) sender
@@ -1580,11 +1621,482 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [[NSUserDefaults standardUserDefaults] setBool: ([tileButton state] == NSControlStateValueOn) forKey: SekhmetTile3DWindowsKey];
 }
 
+- (IBAction) snapZonesChanged:(id) sender // SekhVet Paket FX: 0 Off, 1 Automatic, 2 Always
+{
+    [[NSUserDefaults standardUserDefaults] setInteger: [snapZonesPopup indexOfSelectedItem] forKey: SekhmetSnapZones3DKey];
+    [self updateSnapStatus];
+}
+
+- (void) updateSnapStatus // SekhVet Paket FX: shows the pause beside Magnet & Co., so "nothing snaps" needs no guessing
+{
+    [snapStatusField setStringValue: [SekhmetEinrasten statusText]];
+}
+
 - (IBAction) retile:(id) sender
 {
     [[AppController sharedAppController] tileWindows: nil];
     [[AppController sharedAppController] tile3DWindows: nil];
 }
+
+@end
+
+#pragma mark - SekhVet Paket FX: snap zones for MPR/3D windows
+
+// Owner 05.12.2026: in Double MPR one window onto the whole 2/3 viewer area and back, by dragging it to an edge like Magnet,
+// for Macs without such an app; optional, for radiologists who already have one.
+// macOS moves a window dragged by its title bar itself, so the app gets NSWindowWillMoveNotification at the start, but no
+// mouse-up. A timer follows the mouse while the button is down, shows the target frame and sets the window on release.
+
+@interface AppController (SekhVetFX)   // defined in AppController.m, not in its header: the area the 3D tiling uses
++ (NSRect) usefullRectForScreen:(NSScreen*) screen showFloatingWindows:(BOOL) showFloatingWindows;
+@end
+
+@interface SekhmetEinrastVorschauView : NSView
+@end
+
+@implementation SekhmetEinrastVorschauView
+- (BOOL) isOpaque { return NO; }
+- (void) drawRect:(NSRect) r
+{
+    NSRect b = NSInsetRect( [self bounds], 5, 5);
+    NSBezierPath *p = [NSBezierPath bezierPathWithRoundedRect: b xRadius: 10 yRadius: 10];
+    [[[NSColor controlAccentColor] colorWithAlphaComponent: 0.20] setFill];
+    [p fill];
+    [[[NSColor controlAccentColor] colorWithAlphaComponent: 0.90] setStroke];
+    [p setLineWidth: 3];
+    [p stroke];
+}
+@end
+
+static NSWindow *sekhmetEinrastFenster = nil;       // the window being dragged (retained while the drag lasts)
+static NSTimer *sekhmetEinrastTimer = nil;
+static NSWindow *sekhmetEinrastVorschau = nil;      // the target frame, a borderless window just below the dragged one
+static SekhmetEinrastZone sekhmetEinrastAktuell = SekhmetZoneKeine;
+static NSScreen *sekhmetEinrastSchirm = nil;        // not retained: only used within the drag, screens outlive it
+static BOOL sekhmetEinrastMacOSOben = NO, sekhmetEinrastMacOSSeiten = NO;
+static NSRect sekhmetEinrastStart;                  // frame at the start of the drag
+static NSMutableDictionary *sekhmetEinrastVorher = nil;   // windowNumber -> {vorher, ziel}: size before the first snap, frame set by the snap
+#if SEKHVET_TESTHAKEN
+static BOOL sekhmetEinrastTestAktiv = NO, sekhmetEinrastTestTaste = NO;
+static BOOL sekhmetEinrastTestFremd = NO;   // test: as if Magnet were running
+static NSPoint sekhmetEinrastTestMaus;
+#endif
+
+@implementation SekhmetEinrasten
+
++ (void) start
+{
+    static BOOL gestartet = NO;
+    if( gestartet) return;
+    gestartet = YES;
+    [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(windowWillMove:) name: NSWindowWillMoveNotification object: nil];
+    NSNotificationCenter *ws = [[NSWorkspace sharedWorkspace] notificationCenter];   // Magnet & Co. started or quit: the panel's status follows
+    [ws addObserver: self selector: @selector(appsChanged:) name: NSWorkspaceDidLaunchApplicationNotification object: nil];
+    [ws addObserver: self selector: @selector(appsChanged:) name: NSWorkspaceDidTerminateApplicationNotification object: nil];
+}
+
++ (void) appsChanged:(NSNotification*) n
+{
+    if( sekhmetDisplayPanel) [sekhmetDisplayPanel updateSnapStatus];
+}
+
++ (NSInteger) modus   // 0 Off, 1 Automatic, 2 Always
+{
+    return MIN( MAX( [[NSUserDefaults standardUserDefaults] integerForKey: SekhmetSnapZones3DKey], 0), 2);
+}
+
++ (NSString*) statusText
+{
+    NSInteger m = [self modus];
+    NSString *andere = m == 0 ? nil : [self otherSnapApp];
+    if( andere == nil) return @"";
+    if( m == 1) return [NSString stringWithFormat: NSLocalizedString( @"paused: %@ is running", nil), andere];
+    return [NSString stringWithFormat: NSLocalizedString( @"%@ runs: let it ignore SekhVet", nil), andere];
+}
+
++ (NSString*) otherSnapApp
+{
+#if SEKHVET_TESTHAKEN
+    if( sekhmetEinrastTestAktiv) return sekhmetEinrastTestFremd ? @"Magnet" : nil;   // the test must not depend on what runs on the test Mac
+#endif
+    NSDictionary *bekannt = [NSDictionary dictionaryWithObjectsAndKeys:
+                             @"Magnet", @"com.crowdcafe.windowmagnet",
+                             @"Rectangle", @"com.knollsoft.Rectangle",
+                             @"Rectangle Pro", @"com.knollsoft.Hookshot",
+                             @"BetterSnapTool", @"com.hegenberg.BetterSnapTool",
+                             @"Moom", @"com.manytricks.Moom", nil];
+    for( NSString *bid in bekannt)
+        if( [[NSRunningApplication runningApplicationsWithBundleIdentifier: bid] count]) return [bekannt objectForKey: bid];
+    return nil;
+}
+
+// macOS 15+ tiles by itself when a window reaches the menu bar (EnableTopTilingByEdgeDrag) or a side (EnableTilingByEdgeDrag);
+// a key that was never written means the setting is on (the factory setting).
++ (BOOL) macOSKachelt:(NSString*) key
+{
+    if( @available( macOS 15, *)) {} else return NO;
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_FX_OHNE_MACOS")) return NO;   // test of top and sides on a Mac where macOS tiles
+#endif
+    CFPreferencesAppSynchronize( CFSTR( "com.apple.WindowManager"));
+    CFPropertyListRef v = CFPreferencesCopyAppValue( (CFStringRef) key, CFSTR( "com.apple.WindowManager"));
+    if( v == NULL) return YES;
+    BOOL an = YES;
+    if( CFGetTypeID( v) == CFBooleanGetTypeID()) an = CFBooleanGetValue( (CFBooleanRef) v);
+    else if( CFGetTypeID( v) == CFNumberGetTypeID()) { int i = 1; CFNumberGetValue( (CFNumberRef) v, kCFNumberIntType, &i); an = ( i != 0); }
+    CFRelease( v);
+    return an;
+}
+
++ (BOOL) aktiv
+{
+    NSInteger m = [self modus];
+    if( m == 0) return NO;
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_FX_KNOCKOUT")) return NO;
+#endif
+    if( m == 2) return YES;   // Always: the other app is told to ignore SekhVet
+    return [self otherSnapApp] == nil;
+}
+
++ (BOOL) fensterPasst:(NSWindow*) w
+{
+    id wc = [w windowController];
+    if( [wc isKindOfClass: [Window3DController class]] == NO || [(Window3DController*) wc windowWillClose]) return NO;
+    if( ( [w styleMask] & NSWindowStyleMaskTitled) == 0 || ( [w styleMask] & NSWindowStyleMaskFullScreen)) return NO;   // Horos full screen is borderless
+    return YES;
+}
+
++ (NSPoint) maus
+{
+#if SEKHVET_TESTHAKEN
+    if( sekhmetEinrastTestAktiv) return sekhmetEinrastTestMaus;
+#endif
+    return [NSEvent mouseLocation];
+}
+
++ (BOOL) taste
+{
+#if SEKHVET_TESTHAKEN
+    if( sekhmetEinrastTestAktiv) return sekhmetEinrastTestTaste;
+#endif
+    return ( [NSEvent pressedMouseButtons] & 1) != 0;
+}
+
++ (NSScreen*) schirmUnter:(NSPoint) m
+{
+    for( NSScreen *s in [NSScreen screens]) if( NSMouseInRect( m, [s frame], NO)) return s;
+    for( NSScreen *s in [NSScreen screens]) if( NSMouseInRect( m, NSInsetRect( [s frame], -1, -1), NO)) return s;   // the top and right edge itself
+    return nil;
+}
+
++ (void) windowWillMove:(NSNotification*) n
+{
+    NSWindow *w = [n object];
+    if( sekhmetEinrastTimer || [w isKindOfClass: [NSWindow class]] == NO || [self fensterPasst: w] == NO) return;
+    if( [self taste] == NO || [self aktiv] == NO) return;   // moved by code, or switched off / another app snaps
+    [self alteGroesse: w];
+    [self beginne: w];
+}
+
+// Owner 05.12.2026 (Magnet): the MPR pulled up to 2/3, dragged down by its title bar, jumps back to its 1/3 size and can be
+// put back easily. Only for a window this snap placed and that still has that frame; the mouse keeps its place on the
+// title bar (same share of the width), the top edge stays.
++ (void) alteGroesse:(NSWindow*) w
+{
+    NSNumber *k = [NSNumber numberWithInteger: [w windowNumber]];
+    NSDictionary *e = [[[sekhmetEinrastVorher objectForKey: k] retain] autorelease];   // MRC: removeObjectForKey releases it
+    if( e == nil) return;
+    [sekhmetEinrastVorher removeObjectForKey: k];
+    NSRect f = [w frame], vorher = [[e objectForKey: @"vorher"] rectValue];
+    if( sekhmetEinrastGleich( f, [[e objectForKey: @"ziel"] rectValue]) == NO) return;   // resized or tiled since
+    if( fabs( f.size.width - vorher.size.width) <= 2 && fabs( f.size.height - vorher.size.height) <= 2) return;
+    NSPoint m = [self maus];
+    double anteil = f.size.width > 0 ? ( m.x - NSMinX( f)) / f.size.width : 0.5;
+    anteil = MIN( MAX( anteil, 0.), 1.);
+    NSRect neu = NSMakeRect( m.x - anteil * vorher.size.width, NSMaxY( f) - vorher.size.height, vorher.size.width, vorher.size.height);
+    [w setFrame: neu display: YES];
+    NSLog( @"SekhVet FX: '%@' back to its size before the snap %@", [w title], NSStringFromRect( neu));
+}
+
++ (void) beginne:(NSWindow*) w
+{
+    [sekhmetEinrastFenster release];
+    sekhmetEinrastFenster = [w retain];
+    sekhmetEinrastStart = [w frame];
+    sekhmetEinrastAktuell = SekhmetZoneKeine;
+    sekhmetEinrastSchirm = nil;
+    sekhmetEinrastMacOSOben = [self macOSKachelt: @"EnableTopTilingByEdgeDrag"];
+    sekhmetEinrastMacOSSeiten = [self macOSKachelt: @"EnableTilingByEdgeDrag"];
+    sekhmetEinrastTimer = [[NSTimer timerWithTimeInterval: 1. / 60. target: self selector: @selector(folge:) userInfo: nil repeats: YES] retain];
+    [[NSRunLoop currentRunLoop] addTimer: sekhmetEinrastTimer forMode: NSRunLoopCommonModes];
+}
+
++ (void) folge:(NSTimer*) t
+{
+    NSWindow *w = sekhmetEinrastFenster;
+    if( w == nil || [w isVisible] == NO || [self fensterPasst: w] == NO) { [self beende: NO]; return; }
+    if( [self taste] == NO) { [self beende: YES]; return; }
+
+    NSPoint m = [self maus];
+    NSScreen *s = [self schirmUnter: m];
+    SekhmetEinrastZone z = SekhmetZoneKeine;
+    NSRect ziel = NSZeroRect;
+    if( s && [SekhmetDisplayPanel screenIsLeftOut: s] == NO)
+    {
+        NSRect fl = [AppController usefullRectForScreen: s showFloatingWindows: NO];   // the same area the 3D tiling uses
+        z = sekhmetEinrastZone( m, [s frame], fl, sekhmetEinrastMacOSOben, sekhmetEinrastMacOSSeiten);
+        ziel = sekhmetEinrastZiel( z, [s visibleFrame], fl);
+    }
+    if( z == sekhmetEinrastAktuell && s == sekhmetEinrastSchirm) return;
+    sekhmetEinrastAktuell = z;
+    sekhmetEinrastSchirm = s;
+    [self zeigeVorschau: ziel unter: w];
+}
+
++ (void) zeigeVorschau:(NSRect) r unter:(NSWindow*) w
+{
+    if( NSIsEmptyRect( r)) { [sekhmetEinrastVorschau orderOut: nil]; return; }
+    if( sekhmetEinrastVorschau == nil)
+    {
+        sekhmetEinrastVorschau = [[NSWindow alloc] initWithContentRect: r styleMask: NSWindowStyleMaskBorderless backing: NSBackingStoreBuffered defer: NO];
+        [sekhmetEinrastVorschau setReleasedWhenClosed: NO];
+        [sekhmetEinrastVorschau setOpaque: NO];
+        [sekhmetEinrastVorschau setBackgroundColor: [NSColor clearColor]];
+        [sekhmetEinrastVorschau setHasShadow: NO];
+        [sekhmetEinrastVorschau setIgnoresMouseEvents: YES];
+        [sekhmetEinrastVorschau setAnimationBehavior: NSWindowAnimationBehaviorNone];
+        [sekhmetEinrastVorschau setCollectionBehavior: NSWindowCollectionBehaviorTransient | NSWindowCollectionBehaviorIgnoresCycle];
+        [sekhmetEinrastVorschau setContentView: [[[SekhmetEinrastVorschauView alloc] initWithFrame: NSMakeRect( 0, 0, r.size.width, r.size.height)] autorelease]];
+    }
+    [sekhmetEinrastVorschau setLevel: [w level]];
+    [sekhmetEinrastVorschau setFrame: r display: YES];
+    [sekhmetEinrastVorschau orderWindow: NSWindowBelow relativeTo: [w windowNumber]];
+}
+
++ (void) beende:(BOOL) anwenden
+{
+    [sekhmetEinrastTimer invalidate];
+    [sekhmetEinrastTimer release];
+    sekhmetEinrastTimer = nil;
+    [sekhmetEinrastVorschau orderOut: nil];
+
+    NSWindow *w = [sekhmetEinrastFenster autorelease];
+    sekhmetEinrastFenster = nil;
+    SekhmetEinrastZone z = sekhmetEinrastAktuell;
+    NSScreen *s = sekhmetEinrastSchirm;
+    sekhmetEinrastAktuell = SekhmetZoneKeine;
+    sekhmetEinrastSchirm = nil;
+    if( anwenden == NO || z == SekhmetZoneKeine || w == nil || s == nil) return;
+
+    // a moment later: macOS finishes its drag first, otherwise its last drag position can win over the new frame
+    NSArray *auftrag = [NSArray arrayWithObjects: w, [NSNumber numberWithInteger: z], s, [NSValue valueWithRect: sekhmetEinrastStart], nil];
+    [self performSelector: @selector(setze:) withObject: auftrag afterDelay: 0.05 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) setze:(NSArray*) auftrag
+{
+    NSWindow *w = [auftrag objectAtIndex: 0];
+    SekhmetEinrastZone z = [[auftrag objectAtIndex: 1] integerValue];
+    NSScreen *s = [auftrag objectAtIndex: 2];
+    if( [self fensterPasst: w] == NO || [[NSScreen screens] containsObject: s] == NO) return;
+
+    NSRect fl = [AppController usefullRectForScreen: s showFloatingWindows: NO];
+    NSRect ziel = sekhmetEinrastZiel( z, [s visibleFrame], fl);
+    if( NSIsEmptyRect( ziel)) return;
+
+    // onto the place of another MPR window: that one takes the other half, if it is free (Double MPR swaps sides)
+    SekhmetEinrastZone g = sekhmetEinrastGegenueber( z);
+    if( g != SekhmetZoneKeine)
+    {
+        NSRect gegen = sekhmetEinrastZiel( g, [s visibleFrame], fl);
+        NSWindow *besetzer = nil;
+        BOOL gegenFrei = YES;
+        for( NSWindow *o in [NSApp windows])
+        {
+            if( o == w || [o isVisible] == NO || [o isMiniaturized] || [self fensterPasst: o] == NO) continue;
+            if( sekhmetEinrastGleich( [o frame], ziel)) besetzer = o;
+            else if( sekhmetEinrastGleich( [o frame], gegen)) gegenFrei = NO;
+        }
+        if( besetzer && gegenFrei) [besetzer setFrame: gegen display: YES];
+    }
+    // remember the size before the first snap: dragging the window away gives it back (alteGroesse:)
+    NSRect vorher = [[auftrag objectAtIndex: 3] rectValue];
+    NSNumber *k = [NSNumber numberWithInteger: [w windowNumber]];
+    NSDictionary *alt = [sekhmetEinrastVorher objectForKey: k];
+    if( alt && sekhmetEinrastGleich( vorher, [[alt objectForKey: @"ziel"] rectValue])) vorher = [[alt objectForKey: @"vorher"] rectValue];   // snapped twice in a row: keep the first size
+    if( sekhmetEinrastVorher == nil) sekhmetEinrastVorher = [[NSMutableDictionary alloc] init];
+    [sekhmetEinrastVorher setObject: [NSDictionary dictionaryWithObjectsAndKeys: [NSValue valueWithRect: vorher], @"vorher", [NSValue valueWithRect: ziel], @"ziel", nil] forKey: k];
+
+    [w setFrame: ziel display: YES];
+    [w makeKeyAndOrderFront: nil];
+    NSLog( @"SekhVet FX: '%@' snapped to %@ %@", [w title], sekhmetEinrastZoneName( z), NSStringFromRect( ziel));
+}
+
+#if SEKHVET_TESTHAKEN
+// SEKHVET_EINRAST_TEST=1 together with SEKHVET_MPR_TEST=all (two MPR windows): drags the left window with a simulated mouse
+// through the zones and checks the frames; diagnose/einrast-e2e.sh. SEKHVET_FX_KNOCKOUT=1 switches snapping off (steps go red).
+static NSWindow *sekhmetFXA = nil, *sekhmetFXB = nil;
+static NSScreen *sekhmetFXS = nil;
+static int sekhmetFXOk = 0, sekhmetFXAlle = 0;
+static NSRect sekhmetFXVorher;
+static id sekhmetFXModusAlt = nil;
+
++ (void) pruefe:(NSString*) was ist:(NSRect) ist soll:(NSRect) soll
+{
+    sekhmetFXAlle++;
+    BOOL ok = sekhmetEinrastGleich( ist, soll);
+    if( ok) sekhmetFXOk++;
+    NSLog( @"SekhVet FX Test %@: %@ (soll %@) -> %@", was, NSStringFromRect( ist), NSStringFromRect( soll), ok ? @"OK" : @"FEHLER");
+}
+
++ (NSRect) testZiel:(SekhmetEinrastZone) z
+{
+    return sekhmetEinrastZiel( z, [sekhmetFXS visibleFrame], [AppController usefullRectForScreen: sekhmetFXS showFloatingWindows: NO]);
+}
+
++ (NSPoint) testUnten:(double) anteil
+{
+    NSRect fl = [AppController usefullRectForScreen: sekhmetFXS showFloatingWindows: NO];
+    return NSMakePoint( NSMinX( fl) + anteil * fl.size.width, NSMinY( [sekhmetFXS frame]) + 2);
+}
+
++ (void) testLogAnsichten:(NSString*) phase
+{
+    Class c = NSClassFromString( @"SekhmetOrientation");
+    SEL sel = NSSelectorFromString( @"debugDoubleMPRZoomLog:");
+    if( [c respondsToSelector: sel]) [c performSelector: sel withObject: phase];
+}
+
+// simulated drag: button down on the title bar, mouse to m, release; the timer does the rest as in a real drag
++ (void) testZiehe:(NSWindow*) w nach:(NSPoint) m
+{
+    sekhmetEinrastTestAktiv = YES;
+    sekhmetEinrastTestTaste = YES;
+    sekhmetEinrastTestMaus = NSMakePoint( NSMidX( [w frame]), NSMaxY( [w frame]) - 10);
+    if( [self aktiv] && [self fensterPasst: w] && sekhmetEinrastTimer == nil) { [self alteGroesse: w]; [self beginne: w]; }
+    else NSLog( @"SekhVet FX Test: kein Ziehen gestartet (aktiv %d)", [self aktiv]);
+    dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t)( 0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        sekhmetEinrastTestMaus = m;
+        dispatch_after( dispatch_time( DISPATCH_TIME_NOW, (int64_t)( 0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            NSLog( @"SekhVet FX Test: Vorschau sichtbar %d %@ Zone %@", [sekhmetEinrastVorschau isVisible], NSStringFromRect( [sekhmetEinrastVorschau frame]), sekhmetEinrastZoneName( sekhmetEinrastAktuell));
+            sekhmetEinrastTestTaste = NO;
+        });
+    });
+}
+
++ (void) debugTest
+{
+    NSMutableArray *f = [NSMutableArray array];
+    for( NSWindow *w in [NSApp windows]) if( [w isVisible] && [self fensterPasst: w]) [f addObject: w];
+    if( f.count < 2) { NSLog( @"SekhVet FX Test: braucht zwei MPR-Fenster, gefunden %d", (int) f.count); return; }
+    [f sortUsingComparator: ^NSComparisonResult( NSWindow *a, NSWindow *b) { return NSMinX( [a frame]) < NSMinX( [b frame]) ? NSOrderedAscending : NSOrderedDescending; }];
+    sekhmetFXA = [[f objectAtIndex: 0] retain];
+    sekhmetFXB = [[f objectAtIndex: 1] retain];
+    sekhmetFXS = [[sekhmetFXA screen] retain];
+    NSLog( @"SekhVet FX Test: Start, Schirm %@ sichtbar %@ Flaeche %@, macOS oben %d seiten %d, andere App %@, Knockout %d",
+          NSStringFromRect( [sekhmetFXS frame]), NSStringFromRect( [sekhmetFXS visibleFrame]), NSStringFromRect( [AppController usefullRectForScreen: sekhmetFXS showFloatingWindows: NO]),
+          [self macOSKachelt: @"EnableTopTilingByEdgeDrag"], [self macOSKachelt: @"EnableTilingByEdgeDrag"], [self otherSnapApp], sekhvetTesthaken( "SEKHVET_FX_KNOCKOUT") != NULL);
+    [self testSchritt: [NSNumber numberWithInt: 0]];
+}
+
++ (void) testSchritt:(NSNumber*) nr
+{
+    int n = [nr intValue];
+    double pause = 1.5;
+    switch( n)
+    {
+        case 0:
+            [self pruefe: @"1 Kachelung: linkes Fenster = linke Haelfte der Flaeche" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaecheLinks]];
+            [self pruefe: @"2 Kachelung: rechtes Fenster = rechte Haelfte der Flaeche" ist: [sekhmetFXB frame] soll: [self testZiel: SekhmetZoneFlaecheRechts]];
+            [self testZiehe: sekhmetFXA nach: NSMakePoint( NSMidX( [sekhmetFXS frame]), NSMidY( [sekhmetFXS frame]))];
+            break;
+        case 1:
+            [self pruefe: @"3 Loslassen mitten im Bild: kein Einrasten" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaecheLinks]];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.5]];
+            break;
+        case 2:
+            [self pruefe: @"4 unten Mitte: ganze Viewer-Flaeche" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaeche]];
+            [self pruefe: @"5 das zweite Fenster bleibt rechts" ist: [sekhmetFXB frame] soll: [self testZiel: SekhmetZoneFlaecheRechts]];
+            [self testLogAnsichten: @"FX nach 2/3"];
+            [self testZiehe: sekhmetFXA nach: NSMakePoint( NSMidX( [sekhmetFXS frame]), NSMidY( [sekhmetFXS frame]))];
+            break;
+        case 3:
+        {
+            NSRect l = [self testZiel: SekhmetZoneFlaecheLinks], a = [sekhmetFXA frame];
+            NSRect soll = NSMakeRect( NSMinX( a), NSMaxY( [self testZiel: SekhmetZoneFlaeche]) - l.size.height, l.size.width, l.size.height);
+            [self pruefe: @"6 aus der 2/3 gezogen: wieder 1/3 gross, Oberkante bleibt" ist: a soll: soll];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.92]];
+            break;
+        }
+        case 4:
+            [self pruefe: @"7 unten rechts: rechte Haelfte" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaecheRechts]];
+            [self pruefe: @"8 Tausch: das zweite Fenster geht nach links" ist: [sekhmetFXB frame] soll: [self testZiel: SekhmetZoneFlaecheLinks]];
+            [self testLogAnsichten: @"FX nach Tausch"];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.08]];
+            break;
+        case 5:
+            [self pruefe: @"9 unten links: linke Haelfte (Retour)" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaecheLinks]];
+            [self pruefe: @"10 Tausch zurueck: das zweite Fenster wieder rechts" ist: [sekhmetFXB frame] soll: [self testZiel: SekhmetZoneFlaecheRechts]];
+            if( [self macOSKachelt: @"EnableTopTilingByEdgeDrag"] == NO)
+                [self testZiehe: sekhmetFXA nach: NSMakePoint( NSMidX( [sekhmetFXS frame]), NSMaxY( [sekhmetFXS frame]) - 1)];
+            else NSLog( @"SekhVet FX Test: oben gehoert macOS, Schritt 11 entfaellt");
+            break;
+        case 6:
+            if( [self macOSKachelt: @"EnableTopTilingByEdgeDrag"] == NO)
+                [self pruefe: @"11 oben: ganzer Bildschirm" ist: [sekhmetFXA frame] soll: [sekhmetFXS visibleFrame]];
+            [self testLogAnsichten: @"FX nach oben"];
+            [[AppController sharedAppController] tile3DWindows: nil];
+            pause = 2.5;
+            break;
+        case 7:
+        {
+            NSWindow *l = NSMinX( [sekhmetFXA frame]) <= NSMinX( [sekhmetFXB frame]) ? sekhmetFXA : sekhmetFXB, *r = ( l == sekhmetFXA) ? sekhmetFXB : sekhmetFXA;
+            [self pruefe: @"12 Shift-Cmd-T: links wieder die linke Haelfte" ist: [l frame] soll: [self testZiel: SekhmetZoneFlaecheLinks]];
+            [self pruefe: @"13 Shift-Cmd-T: rechts wieder die rechte Haelfte" ist: [r frame] soll: [self testZiel: SekhmetZoneFlaecheRechts]];
+            [self testLogAnsichten: @"FX nach Kacheln"];
+            // the three settings, with Magnet "running"
+            sekhmetEinrastTestFremd = YES;
+            sekhmetFXModusAlt = [[[NSUserDefaults standardUserDefaults] objectForKey: SekhmetSnapZones3DKey] retain];
+            [[NSUserDefaults standardUserDefaults] setInteger: 1 forKey: SekhmetSnapZones3DKey];
+            SekhmetDisplayPanel *p = [SekhmetDisplayPanel shared];
+            [p window];
+            [p loadFromDefaults];
+            NSPopUpButton *menue = [p valueForKey: @"snapZonesPopup"];   // KVC reads the ivars; they are not public
+            NSString *st = [(NSTextField*) [p valueForKey: @"snapStatusField"] stringValue];
+            sekhmetFXAlle++;
+            BOOL ok = [st isEqualToString: @"paused: Magnet is running"] && [menue indexOfSelectedItem] == 1;
+            if( ok) sekhmetFXOk++;
+            NSLog( @"SekhVet FX Test 14 Automatic + Magnet: Anzeige '%@', Menue %ld -> %@", st, (long) [menue indexOfSelectedItem], ok ? @"OK" : @"FEHLER");
+            sekhmetFXVorher = [sekhmetFXA frame];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.5]];
+            break;
+        }
+        case 8:
+            [self pruefe: @"15 Automatic + Magnet: kein Einrasten" ist: [sekhmetFXA frame] soll: sekhmetFXVorher];
+            [[NSUserDefaults standardUserDefaults] setInteger: 2 forKey: SekhmetSnapZones3DKey];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.5]];
+            break;
+        case 9:
+            [self pruefe: @"16 Always + Magnet: rastet ein (ganze Flaeche)" ist: [sekhmetFXA frame] soll: [self testZiel: SekhmetZoneFlaeche]];
+            [[NSUserDefaults standardUserDefaults] setInteger: 0 forKey: SekhmetSnapZones3DKey];
+            sekhmetFXVorher = [sekhmetFXA frame];
+            [self testZiehe: sekhmetFXA nach: [self testUnten: 0.08]];
+            break;
+        case 10:
+            [self pruefe: @"17 Off: kein Einrasten" ist: [sekhmetFXA frame] soll: sekhmetFXVorher];
+            if( sekhmetFXModusAlt) [[NSUserDefaults standardUserDefaults] setObject: sekhmetFXModusAlt forKey: SekhmetSnapZones3DKey];
+            else [[NSUserDefaults standardUserDefaults] removeObjectForKey: SekhmetSnapZones3DKey];
+            [sekhmetFXModusAlt release]; sekhmetFXModusAlt = nil;
+            sekhmetEinrastTestFremd = NO;
+            sekhmetEinrastTestAktiv = NO;
+            [[AppController sharedAppController] tile3DWindows: nil];
+            NSLog( @"SekhVet FX Test ERGEBNIS %d/%d", sekhmetFXOk, sekhmetFXAlle);
+            return;
+    }
+    [self performSelector: @selector(testSchritt:) withObject: [NSNumber numberWithInt: n + 1] afterDelay: pause inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+#endif
 
 @end
 

@@ -454,7 +454,7 @@ extern NSString* const OsirixDataDirName; // defined in DicomDatabase.mm ("SekhV
 	
 	NSURL *url = [NSURL URLWithString: [baseURL stringByAppendingFormat:@"&studyUID=%@&seriesUID=%@&objectUID=%@&contentType=application/dicom%@", @"1", @"1", @"1", @"&useOrig=true"]];
 	
-	NSLog( @"URL to test: %@", baseURL);
+	NSLog( @"URL to test: %@://%@:%d/%@", protocol, [aServer valueForKey: @"Address"], WADOPort, WADOUrl); // SekhVet Paket GD: without user and password
 	
 	@try
 	{

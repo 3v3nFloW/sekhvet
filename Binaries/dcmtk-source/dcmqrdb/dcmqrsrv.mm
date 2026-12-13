@@ -1140,7 +1140,7 @@ OFCondition DcmQueryRetrieveSCP::negotiateAssociation(T_ASC_Association * assoc)
     DIC_AE calledAETitle;
     ASC_getAPTitles(assoc->params, NULL, calledAETitle, NULL);
 	//change to have 10 possible Syntaxes. We want to accept any incoming Syntax
-    const char* transferSyntaxes[] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL }; // 12 transfer syntaxes
+    const char* transferSyntaxes[24] = { NULL }; // SekhVet: 24 statt 12 (Video-Transfersyntaxen kommen dazu)
     int nTS = 0;
 	
     switch (options_.networkTransferSyntax_)
@@ -1280,8 +1280,20 @@ OFCondition DcmQueryRetrieveSCP::negotiateAssociation(T_ASC_Association * assoc)
 #endif
     }
 	
-    if( nTS > 12)
-        NSLog( @"******* MEMORY LEAK nTS > 12");
+    // SekhVet: Video (MPEG-2, MPEG-4 AVC/H.264, HEVC) laesst sich nicht umkodieren -> immer im Original annehmen,
+    // unabhaengig von der eingestellten Netzwerk-Transfersyntax (vorher nur MPEG-2 MP@ML in einzelnen Listen).
+    {
+        static const char *video[] = { "1.2.840.10008.1.2.4.100", "1.2.840.10008.1.2.4.101", "1.2.840.10008.1.2.4.102", "1.2.840.10008.1.2.4.103", "1.2.840.10008.1.2.4.104", "1.2.840.10008.1.2.4.105", "1.2.840.10008.1.2.4.106", "1.2.840.10008.1.2.4.107", "1.2.840.10008.1.2.4.108" };
+        for( size_t v = 0; v < sizeof( video) / sizeof( video[0]); v++)
+        {
+            OFBool schonDa = OFFalse;
+            for( int k = 0; k < nTS; k++) if( strcmp( transferSyntaxes[k], video[v]) == 0) schonDa = OFTrue;
+            if( !schonDa && nTS < 24) transferSyntaxes[ nTS++] = video[v];
+        }
+    }
+
+    if( nTS > 24)
+        NSLog( @"******* MEMORY LEAK nTS > 24");
     
     const char * const nonStorageSyntaxes[] =
     {

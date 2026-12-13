@@ -75,7 +75,16 @@ typedef enum {
     EXS_JPEG2000 = 27,
     EXS_MPEG2MainProfileAtMainLevel = 28,
     EXS_JPEG2000MulticomponentLosslessOnly = 29,
-    EXS_JPEG2000Multicomponent = 30
+    EXS_JPEG2000Multicomponent = 30,
+    /* SekhVet: Video-Transfersyntaxen (wie in DCMTK 3.6.x) */
+    EXS_MPEG2MainProfileAtHighLevel = 31,
+    EXS_MPEG4HighProfileLevel4_1 = 32,
+    EXS_MPEG4BDcompatibleHighProfileLevel4_1 = 33,
+    EXS_MPEG4HighProfileLevel4_2_For2DVideo = 34,
+    EXS_MPEG4HighProfileLevel4_2_For3DVideo = 35,
+    EXS_MPEG4StereoHighProfileLevel4_2 = 36,
+    EXS_HEVCMainProfileLevel5_1 = 37,
+    EXS_HEVCMain10ProfileLevel5_1 = 38
 } E_TransferSyntax;
 
 typedef enum {

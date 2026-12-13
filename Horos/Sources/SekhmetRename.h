@@ -22,6 +22,17 @@
  first; if one file fails, all files of the study are restored and its database
  entry is left alone. The backup is removed once files and database are done.
  The log carries counts and StudyInstanceUIDs only.
+
+ SekhVet Paket FG: Horos' "Unify patient identity" opens this window in unify
+ mode instead of Horos' alert chain, which always took the identity of the
+ last clicked study. The popup lists the identities of the selected studies
+ first (the last clicked one preselected), then every patient of the
+ database; the fields stay editable for an own entry. In unify mode the
+ fields ARE the new identity: an empty birth date removes it, so that all
+ studies end with the same patientUID (Horos builds it from name, ID and
+ birth date) and show as one patient. Horos' "Database only" is gone
+ (decision 17.11.2026). Both modes skip studies that already carry the
+ identity in database and files: no rewrite, no self-entry in the history.
  ============================================================================*/
 
 #import <Cocoa/Cocoa.h>
@@ -34,6 +45,8 @@
 + (SekhmetRename*) shared;
 + (NSArray*) selectedStudies;                       // markierte Studien der Datenbank (Serien -> ihre Studie), ohne Doppelte
 - (void) runForStudies:(NSArray*) studies;          // Fenster, vorbelegt mit der ersten Studie
+// SekhVet Paket FG: unify = window "Unify Patient Identity"; preferred = study whose identity is preselected (nil = first)
+- (void) runForStudies:(NSArray*) studies unify:(BOOL) unify preferred:(DicomStudy*) preferred;
 
 // SekhVet Paket CS: raw DICOM PatientName of a study ("Owner^Animal"); DicomStudy -name returns the
 // display form without '^'. Anything written into DICOM files must use this one.
@@ -42,9 +55,19 @@
 // Motor ohne Dialog. dob/sex nil = unveraendert. Liefert NO, wenn eine Studie nicht geschrieben werden konnte
 // (dann sind deren Dateien zurueckgestellt und error nennt Studie und Grund) oder die Vorpruefung ablehnt (nichts angefasst).
 + (BOOL) applyName:(NSString*) name patientID:(NSString*) pid birthDate:(NSDate*) dob sex:(NSString*) sex toStudies:(NSArray*) studies error:(NSString**) error;
+// SekhVet Paket FG: unify = YES -> dob nil REMOVES the birth date (files and database), so every study gets the same patientUID
++ (BOOL) applyName:(NSString*) name patientID:(NSString*) pid birthDate:(NSDate*) dob sex:(NSString*) sex unify:(BOOL) unify toStudies:(NSArray*) studies error:(NSString**) error;
+// SekhVet Paket FG: YES if the study already carries this identity in the database AND its first file (dob nil = any unless unify)
++ (BOOL) study:(DicomStudy*) study hasName:(NSString*) name patientID:(NSString*) pid birthDate:(NSDate*) dob sex:(NSString*) sex unify:(BOOL) unify;
+// SekhVet Paket FG (19.11.2026): linked files (imported with "Copy links") of these studies -- count, and copy them into the
+// database folder like "Copy Linked Files to Database Folder" (all or nothing, originals only read). The window offers this
+// in its confirmation instead of the engine's refusal; the engine keeps refusing linked files as a safety net.
++ (NSUInteger) linkedFileCountOfStudies:(NSArray*) studies;
++ (BOOL) copyLinkedFilesOfStudies:(NSArray*) studies copied:(NSUInteger*) copiedCount error:(NSString**) error;
 
 #if SEKHVET_TESTHAKEN
 + (void) debugRenameFromEnvironment;                // Testhaken SEKHVET_RENAME_TEST="<PatientID>|<Name>|<ID>[|<YYYYMMDD>]"
+                                                    // SekhVet Paket FG: SEKHVET_RENAME_TEST="unify:<PatientID>,<PatientID>…|<Name>|<ID>[|<YYYYMMDD>]"
 #endif // SEKHVET_TESTHAKEN
 
 @end

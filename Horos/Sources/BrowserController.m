@@ -48,6 +48,11 @@
 #import "SekhmetRename.h" // SekhVet Paket BC: Patient umbenennen
 #import "SekhmetSequenz.h" // SekhVet Paket CA: Sequenz-Plaketten
 #import "SekhmetDICOMweb.h" // SekhVet Paket CH: Senden per DICOMweb im Kontextmenue
+#import "SekhmetBefundVersand.h" // SekhVet Paket EV: Befund senden / ablegen
+#import "SekhmetDICOMExport.h" // SekhVet Paket FF: DICOM Export mit eigenen Dateinamen
+#import "SekhmetTeachingCase.h" // SekhVet Paket FI: Teaching Cases
+#import "SekhmetLehrfallBrowser.h" // SekhVet Paket FL: Teaching Case Browser
+#import "SekhmetSymbole.h" // SekhVet Paket FP: colour toolbar symbols
 #import "DicomDatabase+Routing.h"
 #import "DicomDatabase+Clean.h"
 #import "DicomDatabase+DCMTK.h"
@@ -314,8 +319,11 @@ static NSString*	AnonymizerToolbarItemIdentifier		= @"Anonymizer.pdf";
 static NSString*	QueryToolbarItemIdentifier			= @"QueryRetrieve.pdf";
 static NSString*	SekhmetDICOMwebToolbarItemIdentifier = @"SekhmetDICOMweb"; // SekhVet Paket R
 static NSString*	SekhmetDICOMwebSendToolbarItemIdentifier = @"SekhmetDICOMwebSend"; // SekhVet Paket CZ
-static NSString*	SekhmetReportPilotToolbarItemIdentifier = @"SekhmetReportPilot"; // SekhVet privat: ReportPilot (nur mit Einstellung SekhVetReportPilot)
-static BOOL sekhmetReportPilotAktiv( void); // SekhVet privat, unten bei der Aktion
+static NSString*	SekhmetReportSendToolbarItemIdentifier = @"SekhmetReportSend"; // SekhVet Paket EV
+static NSString*	SekhmetDICOMExportToolbarItemIdentifier = @"SekhmetDICOMExport"; // SekhVet Paket FF
+static NSString*	SekhmetTeachingCaseToolbarItemIdentifier = @"SekhmetTeachingCase"; // SekhVet Paket FI
+static NSString*	SekhmetTeachingCaseBrowserToolbarItemIdentifier = @"SekhmetTeachingCaseBrowser"; // SekhVet Paket FP
+static NSString*	SekhmetBillingToolbarItemIdentifier = @"SekhmetBilling"; // SekhVet Paket FS: Monthly Billing
 static NSString*	SendToolbarItemIdentifier			= @"Send.pdf";
 static NSString*	ViewerToolbarItemIdentifier			= @"Viewer.pdf";
 //static NSString*	CDRomToolbarItemIdentifier			= @"cd.icns";
@@ -965,7 +973,7 @@ static NSConditionLock *threadLock = nil;
                                             }
                                             else if( [[itemPath pathExtension] isEqualToString: @"zip"] || [[itemPath pathExtension] isEqualToString: @"osirixzip"])
                                             {
-                                                NSString *unzipPath = [@"/tmp" stringByAppendingPathComponent: @"unzip_folder"];
+                                                NSString *unzipPath = [NSTemporaryDirectory() stringByAppendingPathComponent: @"unzip_folder"];
                                                 
                                                 [[NSFileManager defaultManager] removeItemAtPath: unzipPath error: nil];
                                                 [[NSFileManager defaultManager] createDirectoryAtPath: unzipPath withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -1012,7 +1020,7 @@ static NSConditionLock *threadLock = nil;
                         }
                         else if( [[filename pathExtension] isEqualToString: @"zip"] || [[filename pathExtension] isEqualToString: @"osirixzip"])
                         {
-                            NSString *unzipPath = [@"/tmp" stringByAppendingPathComponent: @"unzip_folder"];
+                            NSString *unzipPath = [NSTemporaryDirectory() stringByAppendingPathComponent: @"unzip_folder"];
                             
                             [[NSFileManager defaultManager] removeItemAtPath: unzipPath error: nil];
                             [[NSFileManager defaultManager] createDirectoryAtPath: unzipPath withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -4332,7 +4340,7 @@ extern BOOL SekhVetPIDRunsOwnExecutable(pid_t pid); // AppController.m
     
     if( curSearchType == searchType && [curSearchString isEqualToString: _searchString]) // There was maybe other locks in the queue...
     {
-        NSLog( @"Search For %@: %@", [BrowserController stringForSearchType: curSearchType], curSearchString);
+        NSLog( @"Search For %@: %@", [BrowserController stringForSearchType: curSearchType], SEKHVET_LOG_PATIENT( curSearchString)); // SekhVet Paket GD: the search text is usually a name or an ID
         
         if( [curSearchString length] > 2 || (_searchString.length >= 2 && searchType == 5))
         {
@@ -5480,6 +5488,97 @@ extern BOOL SekhVetPIDRunsOwnExecutable(pid_t pid); // AppController.m
 }
 
 #ifndef OSIRIX_LIGHT
+// SekhVet Paket FF: DICOM Export dialog for the selection (thumbnails when they have the focus, otherwise the list)
+- (IBAction) sekhmetDICOMExport:(id) sender
+{
+    if( [_database isLocal] == NO)
+    {
+        NSAlert *a = [[[NSAlert alloc] init] autorelease];
+        [a setMessageText: NSLocalizedString( @"DICOM Export works only in a local database.", nil)];
+        [a runModal];
+        return;
+    }
+    NSMutableArray *images = [NSMutableArray array];
+    if( ([sender isKindOfClass: [NSMenuItem class]] && [sender menu] == [oMatrix menu]) || [[self window] firstResponder] == oMatrix)
+        [self filesForDatabaseMatrixSelection: images onlyImages: NO];
+    else
+        [self filesForDatabaseOutlineSelection: images onlyImages: NO];
+    [SekhmetDICOMExport showForImages: images window: [self window]];
+}
+
+// SekhVet Paket FI: the studies of the selection (a series counts for its study) as one teaching case
+- (IBAction) sekhmetTeachingCase:(id) sender
+{
+    if( [_database isLocal] == NO || [_database isReadOnly])
+    {
+        NSAlert *a = [[[NSAlert alloc] init] autorelease];
+        [a setMessageText: NSLocalizedString( @"Teaching cases can be exported only from a local database.", nil)];
+        [a runModal];
+        return;
+    }
+    NSMutableArray *studies = [NSMutableArray array];
+    for( id o in [self databaseSelection])
+    {
+        DicomStudy *st = [o isKindOfClass: [DicomStudy class]] ? o : ([o isKindOfClass: [DicomSeries class]] ? [o valueForKey: @"study"] : nil);
+        if( st && [studies containsObject: st] == NO) [studies addObject: st];
+    }
+    [SekhmetTeachingCase showForStudies: studies window: [self window]];
+}
+
+// SekhVet Paket EV: the one study of the selection (a series counts for its study) when it is local and has a report
+- (DicomStudy*) sekhmetReportSendStudy
+{
+    if( [_database isLocal] == NO || [_database isReadOnly]) return nil;
+    DicomStudy *study = nil;
+    for( NSManagedObject *o in [self databaseSelection])
+    {
+        DicomStudy *s = [[o valueForKey: @"type"] isEqualToString: @"Series"] ? [o valueForKey: @"study"] : (DicomStudy*) o;
+        if( [s isKindOfClass: [DicomStudy class]] == NO) return nil;
+        if( study && s != study) return nil;
+        study = s;
+    }
+    return [SekhmetBefundVersand studyHasReport: study] ? study : nil;
+}
+
+- (IBAction) sekhmetSendReport:(id) sender // SekhVet Paket EV
+{
+    DicomStudy *study = [self sekhmetReportSendStudy];
+    if( study == nil)
+    {
+        NSAlert *a = [[[NSAlert alloc] init] autorelease];
+        [a setMessageText: NSLocalizedString( @"Select one study that has a report.", nil)];
+        [a runModal];
+        return;
+    }
+    [SekhmetBefundVersand sendReportOfStudy: study];
+}
+
+// SekhVet Paket FS: "Billing" button -- the monthly billing list of Paket EY.
+- (IBAction) sekhmetBilling:(id) sender
+{
+    [SekhmetBefundVersand showBillingExport: sender];
+}
+
+// SekhVet Paket FH: the one study of the selection (a series counts for its study), local database, report or not
+- (DicomStudy*) sekhmetEineStudie
+{
+    if( [_database isLocal] == NO || [_database isReadOnly]) return nil;
+    DicomStudy *study = nil;
+    for( NSManagedObject *o in [self databaseSelection])
+    {
+        DicomStudy *s = [[o valueForKey: @"type"] isEqualToString: @"Series"] ? [o valueForKey: @"study"] : (DicomStudy*) o;
+        if( [s isKindOfClass: [DicomStudy class]] == NO) return nil;
+        if( study && s != study) return nil;
+        study = s;
+    }
+    return study;
+}
+
+- (IBAction) sekhmetSetUpPractice:(id) sender // SekhVet Paket FH
+{
+    [SekhmetBefundVersand setUpPracticeForStudy: [self sekhmetEineStudie]];
+}
+
 - (IBAction) sekhmetRenamePatient:(id) sender // SekhVet Paket BC
 {
     [[SekhmetRename shared] runForStudies: [SekhmetRename selectedStudies]];
@@ -5487,161 +5586,12 @@ extern BOOL SekhVetPIDRunsOwnExecutable(pid_t pid); // AppController.m
 
 - (IBAction) unifyStudies:(id) sender
 {
-    [ViewerController closeAllWindows];
-    
+    // SekhVet Paket FG: the window of SekhmetRename in unify mode -- choose which identity of the selected
+    // studies to keep, take a patient of the database or enter an own one. Replaces Horos' alert chain that
+    // always took the last clicked study; Horos' "Database only" is gone (decision 17.11.2026).
     DicomStudy *destStudy = [databaseOutline itemAtRow: [databaseOutline selectedRow]];
     if( [[destStudy valueForKey:@"type"] isEqualToString: @"Study"] == NO) destStudy = [destStudy valueForKey:@"study"];
-    
-    NSInteger result = NSRunInformationalAlertPanel( [NSString stringWithFormat: NSLocalizedString(@"Unify Patient Identity to: %@", nil), destStudy.name], [NSString stringWithFormat: NSLocalizedString(@"Are you sure you want to unify the patient identity of the selected studies? It cannot be cancelled. You can choose to modify the database fields only, or also change the DICOM files headers with the new values.\r\rWARNING! The Patient Name and ID will be identical for all these studies to the last selected study (%@ - %@).\r\rThe original Patient Name and Patient ID will be saved in the OtherPatientNames and OtherPatientIDs DICOM fields.", nil), destStudy.name, destStudy.patientID], NSLocalizedString(@"Database & DICOM",nil), NSLocalizedString(@"Database only",nil), NSLocalizedString(@"Cancel",nil), nil);
-    
-    if( result == NSAlertDefaultReturn || result == NSAlertAlternateReturn)
-    {
-        NSIndexSet *selectedRows = [databaseOutline selectedRowIndexes];
-        
-        if( result == NSAlertDefaultReturn)
-        {
-            // Now modify the DICOM files
-            for( NSInteger x = 0; x < [selectedRows count] ; x++)
-            {
-                NSInteger row = ( x == 0) ? [selectedRows firstIndex] : [selectedRows indexGreaterThanIndex: row];
-                
-                DicomStudy *study = [databaseOutline itemAtRow: row];
-                
-                if( [[study valueForKey:@"type"] isEqualToString: @"Study"] == NO) study = [study valueForKey:@"study"];
-                
-                if( study != destStudy)
-                {
-                    if( [[study valueForKey:@"type"] isEqualToString: @"Study"])
-                    {
-                        NSInteger confirm = NSRunInformationalAlertPanel(NSLocalizedString(@"Unify Patient Identity", nil), NSLocalizedString(@"Do you confirm to DEFINITIVELY change this patient identity:\r\r%@ / %@ / %@\r\rto this new identity:\r\r%@ / %@ ?", nil), NSLocalizedString(@"OK",nil), NSLocalizedString(@"Cancel",nil), nil, study.name, study.patientID, study.studyName, destStudy.name, destStudy.patientID);
-                        
-                        if( confirm == NSAlertDefaultReturn)
-                        {
-                            WaitRendering *wait = [[[WaitRendering alloc] init: NSLocalizedString(@"Updating files...", nil)] autorelease];
-                            [wait showWindow:self];
-                            
-                            NSMutableArray *params = [NSMutableArray arrayWithObjects:@"dcmodify", @"--ignore-errors", nil];
-                            
-                            DCMObject *dcmObject = [DCMObject objectWithContentsOfFile: [[[destStudy paths] allObjects] objectAtIndex: 0] decodingPixelData: NO];
-                            
-                            NSString *originalPatientName = [dcmObject attributeValueWithName:@"PatientsName"];
-                            NSString *originalBirthDate = [dcmObject attributeValueWithName:@"PatientsBirthDate"];
-                            
-                            NSString *existingOtherPatientNames = [dcmObject attributeValueWithName:@"OtherPatientIDs"];
-                            NSString *existingOtherPatientIDs = [dcmObject attributeValueWithName:@"OtherPatientNames"];
-                            
-                            if( existingOtherPatientNames == nil)
-                                existingOtherPatientNames = @"";
-                            
-                            if( existingOtherPatientIDs == nil)
-                                existingOtherPatientIDs = @"";
-                            
-                            if( existingOtherPatientNames.length)
-                                existingOtherPatientNames = [existingOtherPatientNames stringByAppendingString: @" - "];
-                            
-                            if( existingOtherPatientIDs.length)
-                                existingOtherPatientIDs = [existingOtherPatientIDs stringByAppendingString: @" - "];
-                            
-                            existingOtherPatientNames = [existingOtherPatientNames stringByAppendingString: study.name];
-                            existingOtherPatientIDs = [existingOtherPatientIDs stringByAppendingString: study.patientID];
-                            
-                            if( originalPatientName)
-                            {
-                                //                                NSString *logLine = [NSString stringWithFormat: @"---- Patient Unify: %@ %@ -> %@ %@", study.name, study.patientID, destStudy.name, destStudy.patientID, nil];
-                                
-                                [params addObjectsFromArray: [NSArray arrayWithObjects: @"-i", [NSString stringWithFormat: @"%@=%@", @"(0010,0020)", destStudy.patientID], @"-i", [NSString stringWithFormat: @"%@=%@", @"(0010,0010)", originalPatientName], @"-i", [NSString stringWithFormat: @"%@=%@", @"(0010,0030)", originalBirthDate], nil]];
-                                [params addObjectsFromArray: [NSArray arrayWithObjects: @"-i", [NSString stringWithFormat: @"%@=%@", @"(0010,1000)", existingOtherPatientIDs], @"-i", [NSString stringWithFormat: @"%@=%@", @"(0010,1001)", existingOtherPatientNames], nil]];
-                                
-                                
-                                NSArray* tagAndValues = [NSArray arrayWithObjects:
-                                                                                    [NSArray  arrayWithObjects:[DCMAttributeTag tagWithTagString:@"(0010,0020)"],(destStudy.patientID?destStudy.patientID:@""),nil],
-                                                                                    [NSArray  arrayWithObjects:[DCMAttributeTag tagWithTagString:@"(0010,0010)"],(originalPatientName?originalPatientName:@""),nil],
-                                                                                    [NSArray  arrayWithObjects:[DCMAttributeTag tagWithTagString:@"(0010,0030)"],(originalBirthDate?originalBirthDate:@""),nil],
-                                                                                    [NSArray  arrayWithObjects:[DCMAttributeTag tagWithTagString:@"(0010,1000)"],(existingOtherPatientIDs?existingOtherPatientIDs:@""),nil],
-                                                                                    [NSArray  arrayWithObjects:[DCMAttributeTag tagWithTagString:@"(0010,1001)"],(existingOtherPatientNames?existingOtherPatientNames:@""),nil],
-                                nil];
-                                
-                                
-                                NSMutableArray *files = [NSMutableArray arrayWithArray:[[study paths] allObjects]];
-                                
-                                if (files)
-                                {
-                                    [files removeDuplicatedStrings];
-                                    
-                                    [params addObjectsFromArray: files];
-                                    
-                                    @try
-                                    {
-                                        //NSStringEncoding encoding = [NSString encodingForDICOMCharacterSet: [[DicomFile getEncodingArrayForFile: [files lastObject]] objectAtIndex: 0]];
-                                        //[XMLController modifyDicom: params encoding: encoding];
-                                        
-                                        [XMLController modifyDicom:tagAndValues dicomFiles:files];
-                                        
-                                        for( id loopItem in files)
-                                        {
-                                            [[NSFileManager defaultManager] removeItemAtPath:[loopItem stringByAppendingString:@".bak"] error:NULL];
-                                        }
-                                    }
-                                    @catch (NSException * e)
-                                    {
-                                        NSLog(@"**** DicomStudy setComment: %@", e);
-                                    }
-                                }
-                                
-                                [wait close];
-                            }
-                            else
-                            {
-                                [wait close];
-                                
-                                NSRunCriticalAlertPanel( NSLocalizedString(@"Unify Patient Identity", nil), NSLocalizedString( @"Failed to change the DICOM files", nil), NSLocalizedString(@"OK",nil), nil, nil);
-                            }
-                        }
-                        else return;
-                    }
-                }
-            }
-        }
-        
-        for( NSInteger x = 0; x < [selectedRows count] ; x++)
-        {
-            NSInteger row = ( x == 0) ? [selectedRows firstIndex] : [selectedRows indexGreaterThanIndex: row];
-            
-            DicomStudy *study = [databaseOutline itemAtRow: row];
-            if( [[study valueForKey:@"type"] isEqualToString: @"Study"] == NO) study = [study valueForKey:@"study"];
-            
-            if( study != destStudy)
-            {
-                if( [[study valueForKey:@"type"] isEqualToString: @"Study"])
-                {
-                    NSInteger confirm = NSAlertDefaultReturn;
-                    
-                    if( result == NSAlertAlternateReturn)
-                        confirm = NSRunInformationalAlertPanel(NSLocalizedString(@"Unify Patient Identity", nil), NSLocalizedString(@"Do you confirm to DEFINITIVELY change this patient identity:\r\r%@ / %@ / %@\r\rto this new identity:\r\r%@ / %@ ?", nil), NSLocalizedString(@"OK",nil), NSLocalizedString(@"Cancel",nil), nil, study.name, study.patientID, study.studyName, destStudy.name, destStudy.patientID);
-                    
-                    if( confirm == NSAlertDefaultReturn)
-                    {
-                        [study setValue: destStudy.patientID forKey: @"patientID"];
-                        [study setValue: [destStudy valueForKey:@"patientUID"]  forKey: @"patientUID"];
-                        [study setValue: destStudy.name  forKey: @"name"];
-                        
-                        NSLog( @"---- Patient Unify: %@ -> %@", study.studyInstanceUID, destStudy.studyInstanceUID); // Sekhmet (P6): keine Patientendaten im System-Log
-                    }
-                }
-            }
-        }
-        
-        [_database save: nil];
-        
-        [self outlineViewRefresh];
-        
-        [databaseOutline selectRowIndexes: [NSIndexSet indexSetWithIndex: [databaseOutline rowForItem: destStudy]] byExtendingSelection: NO];
-        [databaseOutline scrollRowToVisible: [databaseOutline selectedRow]];
-        
-        [self refreshMatrix: self];
-        
-        [self refreshPACSOnDemandResults: self];
-    }
+    [[SekhmetRename shared] runForStudies: [SekhmetRename selectedStudies] unify: YES preferred: destStudy];
 }
 
 - (IBAction) mergeStudies:(id) sender
@@ -7173,9 +7123,9 @@ extern BOOL SekhVetPIDRunsOwnExecutable(pid_t pid); // AppController.m
             }
             else if( [DCMAbstractSyntaxUID isStructuredReport: [im valueForKeyPath: @"series.seriesSOPClassUID"]])
             {
-                [[NSFileManager defaultManager] confirmDirectoryAtPath:@"/tmp/dicomsr_sekhvet"];
+                [[NSFileManager defaultManager] confirmDirectoryAtPath:[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"]];
                 
-                NSString *htmlpath = [[@"/tmp/dicomsr_sekhvet/" stringByAppendingPathComponent: [[im valueForKey: @"completePath"] lastPathComponent]] stringByAppendingPathExtension: @"xml"];
+                NSString *htmlpath = [[[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"] stringByAppendingPathComponent: [[im valueForKey: @"completePath"] lastPathComponent]] stringByAppendingPathExtension: @"xml"];
                 
                 if( [[NSFileManager defaultManager] fileExistsAtPath: htmlpath] == NO)
                 {
@@ -11064,6 +11014,9 @@ constrainSplitPosition:(CGFloat)proposedPosition
     [contextual addItemWithTitle: NSLocalizedString(@"Export to JPEG", nil) action:@selector(exportJPEG:) keyEquivalent:@""];
     [contextual addItemWithTitle: NSLocalizedString(@"Export to TIFF", nil) action:@selector(exportTIFF:) keyEquivalent:@""];
     [contextual addItemWithTitle: NSLocalizedString(@"Export to DICOM File(s)", nil) action:@selector(exportDICOMFile:) keyEquivalent:@""];
+    [contextual addItemWithTitle: NSLocalizedString(@"DICOM Export (Own File Names)…", nil) action:@selector(sekhmetDICOMExport:) keyEquivalent:@""]; // SekhVet Paket FF
+    [contextual addItemWithTitle: NSLocalizedString(@"Export Teaching Case…", nil) action:@selector(sekhmetTeachingCase:) keyEquivalent:@""]; // SekhVet Paket FI
+    [[contextual addItemWithTitle: NSLocalizedString(@"Teaching Case Browser…", nil) action: @selector(zeige:) keyEquivalent:@""] setTarget: [SekhmetLehrfallBrowser class]]; // SekhVet Paket FL
     [contextual addItemWithTitle: NSLocalizedString(@"Export ROI and Key Images as a DICOM Series", nil) action:@selector(exportROIAndKeyImagesAsDICOMSeries:) keyEquivalent:@""];
     [contextual addItem: [NSMenuItem separatorItem]];
     
@@ -11081,6 +11034,7 @@ constrainSplitPosition:(CGFloat)proposedPosition
     [contextual addItem: [NSMenuItem separatorItem]];
     
     [contextual addItemWithTitle: NSLocalizedString(@"Query Selected Patient from Q&R Window...", nil) action:@selector(querySelectedStudy:) keyEquivalent:@""];
+    [contextual addItemWithTitle: NSLocalizedString(@"Query Selected Patient via DICOMweb…", nil) action:@selector(sekhmetQueryPatientDICOMweb:) keyEquivalent:@""]; // SekhVet Paket GC
     [contextual addItemWithTitle: NSLocalizedString(@"Burn", nil) action:@selector(burnDICOM:) keyEquivalent:@""];
     [contextual addItemWithTitle: NSLocalizedString(@"Anonymize", nil) action:@selector(anonymizeDICOM:) keyEquivalent:@""];
     [contextual addItemWithTitle: NSLocalizedString(@"Rebuild Selected Thumbnails", nil) action:@selector(rebuildThumbnails:) keyEquivalent:@""];
@@ -14271,6 +14225,9 @@ static NSArray*	openSubSeriesArray = nil;
     [menu addItemWithTitle: NSLocalizedString(@"Export to JPEG", nil) action: @selector(exportJPEG:) keyEquivalent:@""];
     [menu addItemWithTitle: NSLocalizedString(@"Export to TIFF", nil) action: @selector(exportTIFF:) keyEquivalent:@""];
     [menu addItemWithTitle: NSLocalizedString(@"Export to DICOM File(s)", nil) action: @selector(exportDICOMFile:) keyEquivalent:@""];
+    [menu addItemWithTitle: NSLocalizedString(@"DICOM Export (Own File Names)…", nil) action: @selector(sekhmetDICOMExport:) keyEquivalent:@""]; // SekhVet Paket FF
+    [menu addItemWithTitle: NSLocalizedString(@"Export Teaching Case…", nil) action: @selector(sekhmetTeachingCase:) keyEquivalent:@""]; // SekhVet Paket FI
+    [[menu addItemWithTitle: NSLocalizedString(@"Teaching Case Browser…", nil) action: @selector(zeige:) keyEquivalent:@""] setTarget: [SekhmetLehrfallBrowser class]]; // SekhVet Paket FL
     [menu addItemWithTitle: NSLocalizedString(@"Export to Email", nil)  action:@selector(sendMail:) keyEquivalent:@""];
     [menu addItemWithTitle: NSLocalizedString(@"Export ROI and Key Images as a DICOM Series", nil) action:@selector(exportROIAndKeyImagesAsDICOMSeries:) keyEquivalent:@""];
     
@@ -14297,6 +14254,8 @@ static NSArray*	openSubSeriesArray = nil;
         [menu addItemWithTitle: NSLocalizedString(@"Create/Open Report", nil) action: @selector(generateReport:) keyEquivalent:@""];
         [menu addItemWithTitle: NSLocalizedString(@"Convert Report to PDF...", nil) action: @selector(convertReportToPDF:) keyEquivalent:@""];
         [menu addItemWithTitle: NSLocalizedString(@"Convert Report to DICOM PDF", nil) action: @selector(convertReportToDICOMSR:) keyEquivalent:@""];
+        [menu addItemWithTitle: NSLocalizedString(@"Send / File Report…", nil) action: @selector(sekhmetSendReport:) keyEquivalent:@""]; // SekhVet Paket EV
+        [menu addItemWithTitle: NSLocalizedString(@"Set Up Practice for This Study…", nil) action: @selector(sekhmetSetUpPractice:) keyEquivalent:@""]; // SekhVet Paket FH
     }
     
     if (isWritable) {
@@ -14314,6 +14273,7 @@ static NSArray*	openSubSeriesArray = nil;
     if (isWritable) {
         [menu addItem: [NSMenuItem separatorItem]];
         [menu addItemWithTitle: NSLocalizedString(@"Query Selected Patient from Q&R Window...", nil) action: @selector(querySelectedStudy:) keyEquivalent:@""];
+        [menu addItemWithTitle: NSLocalizedString(@"Query Selected Patient via DICOMweb…", nil) action: @selector(sekhmetQueryPatientDICOMweb:) keyEquivalent:@""]; // SekhVet Paket GC
         [menu addItemWithTitle: NSLocalizedString(@"Burn", nil) action: @selector(burnDICOM:) keyEquivalent:@""];
         [menu addItemWithTitle: NSLocalizedString(@"Anonymize", nil) action: @selector(anonymizeDICOM:) keyEquivalent:@""];
         [menu addItemWithTitle: NSLocalizedString(@"Rebuild Selected Thumbnails", nil)  action:@selector(rebuildThumbnails:) keyEquivalent:@""];
@@ -14948,7 +14908,7 @@ static NSArray*	openSubSeriesArray = nil;
     [[NSUserDefaults standardUserDefaults] synchronize];
     
     // SekhVet Paket CT: /tmp/OsiriXTemporaryDatabase is not removed any more (nothing in SekhVet creates it; it could belong to a running Horos)
-    [[NSFileManager defaultManager] removeItemAtPath: @"/tmp/dicomsr_sekhvet" error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath: [NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"] error:NULL];
 }
 
 -(void)shouldTerminateCallback:(NSTimer*) tt
@@ -15126,8 +15086,9 @@ static NSArray*	openSubSeriesArray = nil;
     
     if( [[databaseOutline selectedRowIndexes] count] < 1 || containsDistantStudy == YES) // No Database Selection or Distant Study
     {
-        if( containsDistantStudy == YES && [menuItem action] == @selector(querySelectedStudy:))
+        if( containsDistantStudy == YES && ([menuItem action] == @selector(querySelectedStudy:) || [menuItem action] == @selector(sekhmetQueryPatientDICOMweb:)))
             return YES;
+        if( [menuItem action] == @selector(sekhmetQueryPatientDICOMweb:)) return NO;   // SekhVet Paket GC: no study selected
         
         if(	[menuItem action] == @selector(rebuildThumbnails:) ||
            [menuItem action] == @selector(searchForCurrentPatient:) ||
@@ -15230,6 +15191,14 @@ static NSArray*	openSubSeriesArray = nil;
     {
         return [[[NSApp mainWindow] windowController] isKindOfClass:[ViewerController class]];
     }
+    else if( [menuItem action] == @selector(sekhmetDICOMExport:)) // SekhVet Paket FF: lokale Datenbank, etwas gewaehlt
+        return [_database isLocal] && [[self databaseSelection] count] > 0;
+    else if( [menuItem action] == @selector(sekhmetTeachingCase:)) // SekhVet Paket FI
+        return [_database isLocal] && [_database isReadOnly] == NO && [[self databaseSelection] count] > 0;
+    else if( [menuItem action] == @selector(sekhmetSendReport:)) // SekhVet Paket EV: genau eine Studie mit Befund
+        return [self sekhmetReportSendStudy] != nil;
+    else if( [menuItem action] == @selector(sekhmetSetUpPractice:)) // SekhVet Paket FH: genau eine Studie, lokale DB
+        return [self sekhmetEineStudie] != nil;
     else if( [menuItem action] == @selector(sekhmetRenamePatient:)) // SekhVet Paket BC: eine oder mehrere Studien, nur lokale DB
     {
         if (![_database isLocal]) return NO;
@@ -16597,9 +16566,9 @@ static volatile int numberOfThreadsForJPEG = 0;
             }
             else if( [DCMAbstractSyntaxUID isStructuredReport: [curImage valueForKeyPath: @"series.seriesSOPClassUID"]])
             {
-                [[NSFileManager defaultManager] confirmDirectoryAtPath:@"/tmp/dicomsr_sekhvet/"];
+                [[NSFileManager defaultManager] confirmDirectoryAtPath:[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"]];
                 
-                NSString *htmlpath = [[@"/tmp/dicomsr_sekhvet/" stringByAppendingPathComponent: [[curImage valueForKey: @"completePath"] lastPathComponent]] stringByAppendingPathExtension: @"xml"];
+                NSString *htmlpath = [[[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"] stringByAppendingPathComponent: [[curImage valueForKey: @"completePath"] lastPathComponent]] stringByAppendingPathExtension: @"xml"];
                 
                 if( [[NSFileManager defaultManager] fileExistsAtPath: htmlpath] == NO)
                 {
@@ -18363,6 +18332,25 @@ restart:
     }
 }
 
+// SekhVet Paket GC: like querySelectedStudy:, but the DICOMweb window -- every study of the selected patient on its node
+- (IBAction) sekhmetQueryPatientDICOMweb: (id)sender
+{
+    NSManagedObject *item = [databaseOutline itemAtRow: [[databaseOutline selectedRowIndexes] firstIndex]];
+    NSManagedObject *study = nil;
+    @try
+    {
+        if( item) study = [[item valueForKey: @"type"] isEqualToString: @"Study"] ? item : [item valueForKey: @"study"];
+    }
+    @catch (NSException *e) { study = nil; }
+    if( study == nil)
+    {
+        [[SekhmetDICOMweb shared] showWindow: sender];
+        NSBeep();
+        return;
+    }
+    [[SekhmetDICOMweb shared] queryPatientID: [study valueForKey: @"patientID"] name: [study valueForKey: @"name"]];
+}
+
 - (void)queryDICOM: (id) sender
 {
     //	if( DICOMDIRCDMODE)
@@ -18989,6 +18977,24 @@ restart:
                         }
                     }
                     
+                    // SekhVet Paket FH: the report exists, but its practice now has another template -> open it or make a
+                    // new one (the old one is copied to REPORTS REPLACED first; without a good copy nothing is deleted)
+                    NSString *sekhmetNeueVorlage = nil;
+                    if( localReportFile && [_database isLocal] && (reportsMode == 0 || reportsMode == 2)
+                        && [[sender class] isEqualTo:[reportTemplatesListPopUpButton class]] == NO
+                        && [[NSFileManager defaultManager] fileExistsAtPath: localReportFile])
+                    {
+                        sekhmetNeueVorlage = [SekhmetBefundVersand templateQuestionForExistingReportOfStudy: studySelected reportsMode: reportsMode];
+                        if( sekhmetNeueVorlage && [SekhmetBefundVersand setAsideReportOfStudy: studySelected])
+                        {
+                            [reportFilesToCheck removeObjectForKey: [localReportFile lastPathComponent]];
+                            [[NSFileManager defaultManager] removeItemAtPath: localReportFile error: NULL];
+                            [studySelected setValue: nil forKey: @"reportURL"];
+                            localReportFile = nil;
+                        }
+                        else sekhmetNeueVorlage = nil;
+                    }
+                    
                     // Is there a Report URL ? If yes, open it; If no, create a new one
                     if( localReportFile)
                     {
@@ -19022,11 +19028,25 @@ restart:
                             Reports	*report = [[Reports alloc] init];
                             if ([[sender class] isEqualTo:[reportTemplatesListPopUpButton class]])
                                 [report setTemplateName:[[sender selectedItem] title]];
+                            // SekhVet Paket FA: no template chosen in the menu -> the template of the study's practice, if it has one
+                            if ([[report templateName] length] == 0 && sekhmetNeueVorlage)
+                                [report setTemplateName: sekhmetNeueVorlage]; // SekhVet Paket FH: "New from Template"
+                            if ([[report templateName] length] == 0)
+                            {
+                                if( [_database isLocal]) // SekhVet Paket FH: no practice recognised -> offer to set one up first
+                                    [SekhmetBefundVersand practiceQuestionForNewReportOfStudy: (DicomStudy*) studySelected reportsMode: reportsMode];
+                                NSString *praxisVorlage = [SekhmetBefundVersand reportTemplateForStudy: (DicomStudy*) studySelected reportsMode: reportsMode];
+                                if (praxisVorlage)
+                                    [report setTemplateName: praxisVorlage];
+                            }
                             
                             if (![_database isLocal])
                                 [report createNewReport: studySelected destination: [NSString stringWithFormat: @"%@/TEMP.noindex/", [self documentsDirectory]] type:reportsMode];
                             else
+                            {
                                 [report createNewReport: studySelected destination: [NSString stringWithFormat: @"%@/", [self.database reportsDirPath]] type:reportsMode];
+                                [SekhmetBefundVersand rememberTemplate: [report templateName] forReportOfStudy: (DicomStudy*) studySelected reportsMode: reportsMode]; // SekhVet Paket FH
+                            }
                             
                             localReportFile = [studySelected valueForKey: @"reportURL"];
                             
@@ -19352,17 +19372,57 @@ restart:
         }
         if( have == NO) [toolbar insertItemWithItemIdentifier: SekhmetDICOMwebSendToolbarItemIdentifier atIndex: (after >= 0) ? after + 1 : 0];
     }
-    if( sekhmetReportPilotAktiv() && [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetReportPilotToolbarInserted"] == NO) // SekhVet privat: ReportPilot, einmalig
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetDICOMExportToolbarInserted"] == NO) // SekhVet Paket FF: once, right after "Export" (else after "Import", else first)
     {
-        [[NSUserDefaults standardUserDefaults] setBool: YES forKey: @"SekhmetReportPilotToolbarInserted"];
+        [[NSUserDefaults standardUserDefaults] setBool: YES forKey: @"SekhmetDICOMExportToolbarInserted"];
+        BOOL have = NO; NSInteger afterExport = -1, afterImport = -1, idx = 0;
+        for( NSToolbarItem *it in [toolbar items])
+        {
+            if( [[it itemIdentifier] isEqualToString: SekhmetDICOMExportToolbarItemIdentifier]) have = YES;
+            if( [[it itemIdentifier] isEqualToString: ExportToolbarItemIdentifier]) afterExport = idx;
+            if( [[it itemIdentifier] isEqualToString: ImportToolbarItemIdentifier]) afterImport = idx;
+            idx++;
+        }
+        NSInteger after = afterExport >= 0 ? afterExport : afterImport;
+        if( have == NO) [toolbar insertItemWithItemIdentifier: SekhmetDICOMExportToolbarItemIdentifier atIndex: after >= 0 ? after + 1 : 0];
+    }
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetTeachingCaseToolbarInserted"] == NO) // SekhVet Paket FI: once, right after "DICOM Export" (else after "Export", else first)
+    {
+        [[NSUserDefaults standardUserDefaults] setBool: YES forKey: @"SekhmetTeachingCaseToolbarInserted"];
+        BOOL have = NO; NSInteger afterDX = -1, afterExport = -1, idx = 0;
+        for( NSToolbarItem *it in [toolbar items])
+        {
+            if( [[it itemIdentifier] isEqualToString: SekhmetTeachingCaseToolbarItemIdentifier]) have = YES;
+            if( [[it itemIdentifier] isEqualToString: SekhmetDICOMExportToolbarItemIdentifier]) afterDX = idx;
+            if( [[it itemIdentifier] isEqualToString: ExportToolbarItemIdentifier]) afterExport = idx;
+            idx++;
+        }
+        NSInteger after = afterDX >= 0 ? afterDX : afterExport;
+        if( have == NO) [toolbar insertItemWithItemIdentifier: SekhmetTeachingCaseToolbarItemIdentifier atIndex: after >= 0 ? after + 1 : 0];
+    }
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetTeachingCaseBrowserToolbarInserted"] == NO) // SekhVet Paket FP: once, right after "Teaching Case" (else last)
+    {
+        [[NSUserDefaults standardUserDefaults] setBool: YES forKey: @"SekhmetTeachingCaseBrowserToolbarInserted"];
         BOOL have = NO; NSInteger after = -1, idx = 0;
         for( NSToolbarItem *it in [toolbar items])
         {
-            if( [[it itemIdentifier] isEqualToString: SekhmetReportPilotToolbarItemIdentifier]) have = YES;
-            if( [[it itemIdentifier] isEqualToString: SekhmetDICOMwebSendToolbarItemIdentifier]) after = idx;
+            if( [[it itemIdentifier] isEqualToString: SekhmetTeachingCaseBrowserToolbarItemIdentifier]) have = YES;
+            if( [[it itemIdentifier] isEqualToString: SekhmetTeachingCaseToolbarItemIdentifier]) after = idx;
             idx++;
         }
-        if( have == NO) [toolbar insertItemWithItemIdentifier: SekhmetReportPilotToolbarItemIdentifier atIndex: (after >= 0) ? after + 1 : 0];
+        if( have == NO) [toolbar insertItemWithItemIdentifier: SekhmetTeachingCaseBrowserToolbarItemIdentifier atIndex: after >= 0 ? after + 1 : (NSInteger) [[toolbar items] count]];
+    }
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhmetReportSendToolbarInserted"] == NO) // SekhVet Paket EV: once, right after "Report"
+    {
+        [[NSUserDefaults standardUserDefaults] setBool: YES forKey: @"SekhmetReportSendToolbarInserted"];
+        BOOL have = NO; NSInteger after = -1, idx = 0;
+        for( NSToolbarItem *it in [toolbar items])
+        {
+            if( [[it itemIdentifier] isEqualToString: SekhmetReportSendToolbarItemIdentifier]) have = YES;
+            if( [[it itemIdentifier] isEqualToString: ReportToolbarItemIdentifier]) after = idx;
+            idx++;
+        }
+        if( have == NO && after >= 0) [toolbar insertItemWithItemIdentifier: SekhmetReportSendToolbarItemIdentifier atIndex: after + 1];
     }
     [self.window setShowsToolbarButton:NO];
     [[self.window toolbar] setVisible: YES];
@@ -19496,24 +19556,63 @@ restart:
         [toolbarItem setTarget: self];
         [toolbarItem setAction: @selector(anonymizeDICOM:)];
     } 
-    else if ([itemIdent isEqualToString: SekhmetReportPilotToolbarItemIdentifier]) // SekhVet privat: Bericht in ReportPilot
+    else if ([itemIdent isEqualToString: SekhmetDICOMExportToolbarItemIdentifier]) // SekhVet Paket FF
     {
-        [toolbarItem setLabel: @"ReportPilot"];
-        [toolbarItem setPaletteLabel: @"ReportPilot"];
-        [toolbarItem setToolTip: NSLocalizedString(@"Write the report for the selected study in ReportPilot", nil)];
-        NSImage *bild = nil;
-        if( [NSImage respondsToSelector: @selector(imageWithSystemSymbolName:accessibilityDescription:)])
-            bild = [NSImage performSelector: @selector(imageWithSystemSymbolName:accessibilityDescription:) withObject: @"doc.text" withObject: @"ReportPilot"];
-        [toolbarItem setImage: bild ?: [NSImage imageNamed: SendToolbarItemIdentifier]];
+        [toolbarItem setLabel: NSLocalizedString(@"DICOM Export",nil)];
+        [toolbarItem setPaletteLabel: NSLocalizedString(@"DICOM Export (SekhVet)",nil)];
+        [toolbarItem setToolTip: NSLocalizedString(@"Export the selected series as DICOM files into one folder, with your own file names",nil)];
+        NSImage *bild = [NSImage imageWithSystemSymbolName: @"square.and.arrow.up.on.square" accessibilityDescription: nil];
+        NSImageSymbolConfiguration *gross = [NSImageSymbolConfiguration configurationWithPointSize: 22 weight: NSFontWeightRegular];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"dicomexport"] ?: (bild ? [bild imageWithSymbolConfiguration: gross] : [NSImage imageNamed: ExportToolbarItemIdentifier])]; // Paket FP
         [toolbarItem setTarget: self];
-        [toolbarItem setAction: @selector(sekhmetReportPilot:)];
+        [toolbarItem setAction: @selector(sekhmetDICOMExport:)];
+    }
+    else if ([itemIdent isEqualToString: SekhmetTeachingCaseToolbarItemIdentifier]) // SekhVet Paket FI
+    {
+        [toolbarItem setLabel: NSLocalizedString(@"Teaching Case",nil)];
+        [toolbarItem setPaletteLabel: NSLocalizedString(@"Export Teaching Case (SekhVet)",nil)];
+        [toolbarItem setToolTip: NSLocalizedString(@"Save the selected study (or the studies of one patient) as a teaching case: one ZIP with images, report and comment in your teaching case folder",nil)];
+        NSImage *bild = [NSImage imageWithSystemSymbolName: @"graduationcap" accessibilityDescription: nil];
+        NSImageSymbolConfiguration *gross = [NSImageSymbolConfiguration configurationWithPointSize: 22 weight: NSFontWeightRegular];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"teachingcase"] ?: (bild ? [bild imageWithSymbolConfiguration: gross] : [NSImage imageNamed: ExportToolbarItemIdentifier])]; // Paket FP
+        [toolbarItem setTarget: self];
+        [toolbarItem setAction: @selector(sekhmetTeachingCase:)];
+    }
+    else if ([itemIdent isEqualToString: SekhmetBillingToolbarItemIdentifier]) // SekhVet Paket FS: owner 30.11.2026 "einen Billing Knopf bei der Database in der Symbolleiste"
+    {
+        [toolbarItem setLabel: NSLocalizedString(@"Billing",nil)];
+        [toolbarItem setPaletteLabel: NSLocalizedString(@"Billing (SekhVet)",nil)];
+        [toolbarItem setToolTip: NSLocalizedString(@"Monthly billing per practice as an Excel / Numbers list",nil)];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"billing"]];
+        [toolbarItem setTarget: self];
+        [toolbarItem setAction: @selector(sekhmetBilling:)];
+    }
+    else if ([itemIdent isEqualToString: SekhmetTeachingCaseBrowserToolbarItemIdentifier]) // SekhVet Paket FP: owner 23.11.2026 "daf�r auch noch einen Button in der DB-Symbolleiste"
+    {
+        [toolbarItem setLabel: NSLocalizedString(@"Case Browser",nil)];
+        [toolbarItem setPaletteLabel: NSLocalizedString(@"Teaching Case Browser (SekhVet)",nil)];
+        [toolbarItem setToolTip: NSLocalizedString(@"Search the teaching cases of all people and the Bildpool, and open a case",nil)];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"teachingcasebrowser"]];
+        [toolbarItem setTarget: [SekhmetLehrfallBrowser class]];
+        [toolbarItem setAction: @selector(zeige:)];
+    }
+    else if ([itemIdent isEqualToString: SekhmetReportSendToolbarItemIdentifier]) // SekhVet Paket EV
+    {
+        [toolbarItem setLabel: NSLocalizedString(@"Send Report",nil)];
+        [toolbarItem setPaletteLabel: NSLocalizedString(@"Send / File Report (SekhVet)",nil)];
+        [toolbarItem setToolTip: NSLocalizedString(@"Send the report of the selected study as PDF to the referring practice and/or file it in the practice folder",nil)];
+        NSImage *bild = [NSImage imageWithSystemSymbolName: @"paperplane" accessibilityDescription: nil];
+        NSImageSymbolConfiguration *gross = [NSImageSymbolConfiguration configurationWithPointSize: 22 weight: NSFontWeightRegular];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"sendreport"] ?: (bild ? [bild imageWithSymbolConfiguration: gross] : [NSImage imageNamed: SendToolbarItemIdentifier])]; // Paket FP
+        [toolbarItem setTarget: self];
+        [toolbarItem setAction: @selector(sekhmetSendReport:)];
     }
     else if ([itemIdent isEqualToString: SekhmetDICOMwebSendToolbarItemIdentifier]) // SekhVet Paket CZ: STOW-RS from the database, no right-click needed
     {
         [toolbarItem setLabel: NSLocalizedString(@"Send DICOMweb",nil)];
         [toolbarItem setPaletteLabel: NSLocalizedString(@"Send via DICOMweb (SekhVet)",nil)];
         [toolbarItem setToolTip: NSLocalizedString(@"Send the selected studies or series to one of your DICOMweb servers (STOW-RS)",nil)];
-        [toolbarItem setImage: [NSImage imageNamed: SendToolbarItemIdentifier]];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"dicomwebsend"] ?: [NSImage imageNamed: SendToolbarItemIdentifier]]; // Paket FP: Send with a globe
         [toolbarItem setTarget: self];
         [toolbarItem setAction: @selector(sekhmetSendDICOMwebToolbar:)];
         [toolbarItem setMenuFormRepresentation: [SekhmetDICOMweb sendMenuItemWithTitle: NSLocalizedString(@"Send via DICOMweb", nil)]];
@@ -19523,7 +19622,7 @@ restart:
         [toolbarItem setLabel: NSLocalizedString(@"DICOMweb",nil)];
         [toolbarItem setPaletteLabel: NSLocalizedString(@"DICOMweb (SekhVet)",nil)];
         [toolbarItem setToolTip: NSLocalizedString(@"Query and retrieve studies from your DICOMweb servers (QIDO-RS / WADO-RS)",nil)];
-        [toolbarItem setImage: [NSImage imageNamed: QueryToolbarItemIdentifier]];
+        [toolbarItem setImage: [SekhmetSymbole symbol: @"dicomweb"] ?: [NSImage imageNamed: QueryToolbarItemIdentifier]]; // Paket FP: Query with a globe
         [toolbarItem setTarget: [AppController sharedAppController]];
         [toolbarItem setAction: @selector(sekhmetShowDICOMweb:)];
     }
@@ -19849,213 +19948,6 @@ restart:
      */
 }
 
-// SekhVet privat (03.10.2026): Knopf "ReportPilot" -- die markierte Studie geht als Link reportpilot://studie?... an ReportPilot,
-// die eigene Befund-App des Betreibers. Es gibt den Knopf NUR, wenn die versteckte Einstellung "SekhVetReportPilot" gesetzt ist
-// UND auf dem Rechner ein Programm den Link annimmt; in allen anderen Installationen bleibt die Symbolleiste wie bisher.
-// Rohwerte (PatientName mit ^, Tierart) liest die Funktion aus der ersten Datei, der Rest kommt aus der Datenbank.
-static BOOL sekhmetReportPilotAktiv( void)
-{
-    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"SekhVetReportPilot"] == NO) return NO;
-    return [[NSWorkspace sharedWorkspace] URLForApplicationToOpenURL: [NSURL URLWithString: @"reportpilot://studie"]] != nil;
-}
-
-static NSString* sekhmetLinkWert( NSString *s)
-{
-    static NSCharacterSet *erlaubt = nil;
-    if( erlaubt == nil) erlaubt = [[NSCharacterSet characterSetWithCharactersInString: @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"] retain];
-    NSString *roh = [s isKindOfClass: [NSString class]] ? s : @"";
-    NSString *t = [roh stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    return [t stringByAddingPercentEncodingWithAllowedCharacters: erlaubt] ?: @"";
-}
-
-static NSString* sekhmetTagTextAus( DCMObject *o, int gruppe, int element)
-{
-    DCMAttribute *a = [o attributeForTag: [DCMAttributeTag tagWithGroup: gruppe element: element]];
-    id v = [[a values] count] ? [[a values] objectAtIndex: 0] : nil;
-    return [v isKindOfClass: [NSString class]] ? (NSString*) v : @"";
-}
-
-// Kopf einer Datei fuer den ReportPilot-Link: nur bis 20 MB (DCMObject liest die ganze Datei in den Speicher -- ein
-// Cine/Multiframe von 1 GB hielte den Hauptthread Sekunden fest), Fehler -> nil.
-static DCMObject* sekhmetKopfLesen( NSString *datei)
-{
-    if( datei.length == 0) return nil;
-    @try
-    {
-        NSDictionary *a = [[NSFileManager defaultManager] attributesOfItemAtPath: datei error: nil];
-        if( a == nil || [a fileSize] > 20 * 1024 * 1024) return nil;
-        return [DCMObject objectWithContentsOfFile: datei decodingPixelData: NO];
-    }
-    @catch( NSException *e)
-    {
-        NSLog( @"SekhVet ReportPilot: Kopf nicht lesbar (%@)", e.reason);
-        return nil;
-    }
-}
-
-// Alle Werte eines Tags mit Backslash verbunden (ConvolutionKernel, ImageType sind mehrwertig).
-static NSString* sekhmetTagWerteAus( DCMObject *o, int gruppe, int element)
-{
-    DCMAttribute *a = [o attributeForTag: [DCMAttributeTag tagWithGroup: gruppe element: element]];
-    NSMutableArray *w = [NSMutableArray array];
-    for( id v in [a values]) if( [v isKindOfClass: [NSString class]] && [v length]) [w addObject: v];
-    return [w componentsJoinedByString: @"\\"];
-}
-
-// Je Serie die Rohwerte fuer "Region / Fenster / Serien" in ReportPilot (03.10.2026): Beschreibung, Protokoll, Koerperteil, Kernel,
-// Kontrastmittel (sonst -weg), Bildtyp (nur LOCALIZER/MPR/DERIVED/SECONDARY), Hersteller, Modell, Bildzahl -- aus der ersten Datei
-// der Serie. JSON mit kurzen Schluesseln wie im Link-Leser. Stabil vor schnell: jede Serie in eigenem Autorelease-Pool und @try
-// (ein kaputter Kopf kostet nur diese Serie), Koepfe hoechstens 2 s lang lesen (danach nur noch die Datenbankwerte), JSON hoechstens
-// 12000 Zeichen (ReportPilot nimmt Links bis 64 kB), Hilfsobjekte (SR, KO, PR ...) bleiben draussen. Fehler -> nil, der Link geht ohne.
-static NSString* sekhmetSerienJSON( DicomStudy *studie)
-{
-    NSMutableArray *liste = [NSMutableArray array];
-    @try
-    {
-        NSSet *hilfsobjekte = [NSSet setWithObjects: @"SR", @"KO", @"PR", @"DOC", @"OT", @"REG", @"SEG", @"RWV", nil];
-        NSSet *bildtypWichtig = [NSSet setWithObjects: @"LOCALIZER", @"MPR", @"DERIVED", @"SECONDARY", nil];
-        NSArray *serien = [[studie imageSeries] sortedArrayUsingDescriptors: [NSArray arrayWithObject: [NSSortDescriptor sortDescriptorWithKey: @"id" ascending: YES]]];
-        NSDate *start = [NSDate date];
-        NSUInteger laenge = 2;
-        for( DicomSeries *s in serien)
-        {
-            if( liste.count >= 60) break;
-            BOOL voll = NO;
-            @autoreleasepool
-            {
-                NSString *modalitaet = [s.modality isKindOfClass: [NSString class]] ? [s.modality uppercaseString] : @"";
-                if( [hilfsobjekte containsObject: modalitaet]) continue;
-
-                NSMutableDictionary *d = [NSMutableDictionary dictionary];
-                void (^feld)( NSString*, NSString*) = ^( NSString *schluessel, NSString *wert)
-                {
-                    if( [wert isKindOfClass: [NSString class]] == NO) return;
-                    NSString *t = [wert stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-                    if( t.length > 80) t = [t substringToIndex: [t rangeOfComposedCharacterSequenceAtIndex: 80].location];
-                    if( t.length) [d setObject: t forKey: schluessel];
-                };
-                feld( @"m", modalitaet);
-                feld( @"b", s.name);
-                int bilder = abs( [s.numberOfImages intValue]); // bei Multiframe-Serien negativ
-                if( bilder > 0) [d setObject: [NSNumber numberWithInt: bilder] forKey: @"n"];
-
-                if( -[start timeIntervalSinceNow] < 2.0)
-                {
-                    @try
-                    {
-                        DCMObject *k = sekhmetKopfLesen( [[[s images] anyObject] completePath]);
-                        if( k)
-                        {
-                            feld( @"p", sekhmetTagTextAus( k, 0x0018, 0x1030));
-                            feld( @"t", sekhmetTagTextAus( k, 0x0018, 0x0015));
-                            feld( @"k", sekhmetTagWerteAus( k, 0x0018, 0x1210));
-                            NSString *kontrast = sekhmetTagTextAus( k, 0x0018, 0x0010);
-                            feld( @"c", kontrast.length ? kontrast : sekhmetTagTextAus( k, 0x0018, 0x1040));
-                            NSMutableArray *typ = [NSMutableArray array];
-                            for( NSString *w in [[sekhmetTagWerteAus( k, 0x0008, 0x0008) uppercaseString] componentsSeparatedByString: @"\\"])
-                                if( [bildtypWichtig containsObject: w]) [typ addObject: w];
-                            feld( @"i", [typ componentsJoinedByString: @"\\"]);
-                            feld( @"h", sekhmetTagTextAus( k, 0x0008, 0x0070));
-                            feld( @"g", sekhmetTagTextAus( k, 0x0008, 0x1090));
-                        }
-                    }
-                    @catch( NSException *e)
-                    {
-                        NSLog( @"SekhVet ReportPilot: Kopf einer Serie nicht lesbar (%@)", e.reason);
-                    }
-                }
-
-                NSData *einzeln = [NSJSONSerialization isValidJSONObject: d] ? [NSJSONSerialization dataWithJSONObject: d options: 0 error: nil] : nil;
-                if( einzeln == nil) continue; // diese Serie nicht, die folgenden schon
-                if( laenge + einzeln.length + 1 <= 12000)
-                {
-                    [liste addObject: d];
-                    laenge += einzeln.length + 1;
-                }
-                else voll = YES;
-            }
-            if( voll) break;
-        }
-        if( liste.count == 0) return nil;
-        NSData *json = [NSJSONSerialization dataWithJSONObject: liste options: 0 error: nil];
-        return json ? [[[NSString alloc] initWithData: json encoding: NSUTF8StringEncoding] autorelease] : nil;
-    }
-    @catch( NSException *e)
-    {
-        NSLog( @"SekhVet ReportPilot: Serienangaben ausgelassen (%@)", e.reason);
-        return nil;
-    }
-}
-
-+ (BOOL) sekhmetReportPilotAktiv
-{
-    return sekhmetReportPilotAktiv();
-}
-
-// Link reportpilot://studie?... fuer eine Studie bauen und dem System uebergeben (auch vom 2D-Viewer aus benutzt).
-+ (BOOL) sekhmetReportPilotOeffnen:(DicomStudy*) studie
-{
-    if( studie == nil) return NO;
-    // Studienkopf (PatientName roh, Tierart) aus dem ersten Bild einer Serie -- [studie paths] wuerde alle Bilder der Studie laden
-    DCMObject *kopf = nil;
-    for( DicomSeries *s in [studie imageSeries])
-    {
-        kopf = sekhmetKopfLesen( [[[s images] anyObject] completePath]);
-        if( kopf) break;
-    }
-    id rohName = [kopf attributeValueWithName: @"PatientsName"];
-
-    NSDateFormatter *tag = [[[NSDateFormatter alloc] init] autorelease];
-    tag.locale = [NSLocale localeWithLocaleIdentifier: @"en_US_POSIX"];
-    tag.dateFormat = @"yyyyMMdd";
-
-    NSMutableArray *teile = [NSMutableArray array];
-    void (^setze)( NSString*, id) = ^( NSString *schluessel, id wert)
-    {
-        NSString *w = sekhmetLinkWert( wert);
-        if( w.length) [teile addObject: [NSString stringWithFormat: @"%@=%@", schluessel, w]];
-    };
-    setze( @"uid", studie.studyInstanceUID);
-    setze( @"pid", studie.patientID);
-    setze( @"name", [rohName isKindOfClass: [NSString class]] && [rohName length] ? rohName : studie.name);
-    setze( @"geb", studie.dateOfBirth ? [tag stringFromDate: studie.dateOfBirth] : nil);
-    setze( @"sex", studie.patientSex);
-    setze( @"datum", studie.date ? [tag stringFromDate: studie.date] : nil);
-    setze( @"mod", [studie modalities]);
-    setze( @"inst", studie.institutionName);
-    setze( @"ref", studie.referringPhysician);
-    setze( @"art", kopf ? sekhmetTagTextAus( kopf, 0x0010, 0x2201) : nil);
-    setze( @"beschr", studie.studyName);
-    setze( @"ser", sekhmetSerienJSON( studie));
-
-    NSURL *link = [NSURL URLWithString: [@"reportpilot://studie?" stringByAppendingString: [teile componentsJoinedByString: @"&"]]];
-    return link != nil && [[NSWorkspace sharedWorkspace] openURL: link];
-}
-
-// Datenbankfenster: Studie im Viewer oeffnen UND den Bericht in ReportPilot (die Bilder braucht es zum Befunden ohnehin).
-- (IBAction) sekhmetReportPilot:(id) sender
-{
-    DicomStudy *studie = nil;
-    BOOL mehrere = NO;
-    for( id o in [self databaseSelection])
-    {
-        DicomStudy *s = [o isKindOfClass: [DicomStudy class]] ? o : ([o isKindOfClass: [DicomSeries class]] ? [(DicomSeries*) o study] : nil);
-        if( s == nil) continue;
-        if( studie && s != studie) mehrere = YES;
-        studie = s;
-    }
-    if( studie == nil || mehrere)
-    {
-        NSAlert *hinweis = [[[NSAlert alloc] init] autorelease];
-        hinweis.messageText = NSLocalizedString(@"Select exactly one study", nil);
-        hinweis.informativeText = NSLocalizedString(@"ReportPilot writes the report for one study at a time.", nil);
-        [hinweis runModal];
-        return;
-    }
-    [self viewerDICOM: sender];
-    if( [BrowserController sekhmetReportPilotOeffnen: studie] == NO) NSBeep();
-}
-
 // SekhVet Paket CZ: the toolbar button opens the same node menu as "Send via DICOMweb" in the context menu,
 // at the mouse position (standard image toolbar items have no view to anchor a menu to).
 - (IBAction) sekhmetSendDICOMwebToolbar:(id) sender
@@ -20098,6 +19990,11 @@ static NSString* sekhmetSerienJSON( DicomStudy *studie)
     NSMutableArray *array = [NSMutableArray arrayWithObjects:
                              SekhmetDICOMwebToolbarItemIdentifier, // SekhVet Paket R
                              SekhmetDICOMwebSendToolbarItemIdentifier, // SekhVet Paket CZ
+                             SekhmetReportSendToolbarItemIdentifier, // SekhVet Paket EV
+                             SekhmetDICOMExportToolbarItemIdentifier, // SekhVet Paket FF
+                             SekhmetTeachingCaseToolbarItemIdentifier, // SekhVet Paket FI
+                             SekhmetTeachingCaseBrowserToolbarItemIdentifier, // SekhVet Paket FP
+                             SekhmetBillingToolbarItemIdentifier, // SekhVet Paket FS
                              ViewersToolbarItemIdentifier,
                              SearchToolbarItemIdentifier,
                              TimeIntervalToolbarItemIdentifier,
@@ -20128,7 +20025,6 @@ static NSString* sekhmetSerienJSON( DicomStudy *studie)
                              ResetSplitViewsItemIdentifier,
                              HorosMigrationAssistantIdentifier,
                              nil];
-    if( sekhmetReportPilotAktiv()) [array addObject: SekhmetReportPilotToolbarItemIdentifier]; // SekhVet privat: sonst gibt es den Knopf nicht
     
     NSArray*		allPlugins = [[PluginManager pluginsDict] allKeys];
     NSMutableSet*	pluginsItems = [NSMutableSet setWithCapacity: [allPlugins count]];
@@ -20534,6 +20430,16 @@ static NSString* sekhmetSerienJSON( DicomStudy *studie)
             idx = [databaseOutline.selectedRowIndexes indexGreaterThanIndex:idx];
         }
     }
+    
+    if ([toolbarItem.itemIdentifier isEqualToString: SekhmetDICOMExportToolbarItemIdentifier]) // SekhVet Paket FF
+        return [_database isLocal] && [[self databaseSelection] count] > 0;
+    if ([toolbarItem.itemIdentifier isEqualToString: SekhmetTeachingCaseToolbarItemIdentifier]) // SekhVet Paket FI
+        return [_database isLocal] && [_database isReadOnly] == NO && [[self databaseSelection] count] > 0;
+    
+    if ([toolbarItem.itemIdentifier isEqualToString: SekhmetBillingToolbarItemIdentifier]) // SekhVet Paket FS: the monthly list needs no selection
+        return YES;
+    if ([toolbarItem.itemIdentifier isEqualToString: SekhmetReportSendToolbarItemIdentifier]) // SekhVet Paket EV
+        return [self sekhmetReportSendStudy] != nil;
     
     if ([self.database isReadOnly])
     {
@@ -21119,6 +21025,9 @@ static NSString* sekhmetSerienJSON( DicomStudy *studie)
                 if( [s length] >= 3)
                 {
                     NSMutableArray *predicates = [NSMutableArray arrayWithObject: [NSPredicate predicateWithFormat: @"(name CONTAINS[cd] %@) OR (patientID CONTAINS[cd] %@) OR (id CONTAINS[cd] %@) OR (comment CONTAINS[cd] %@) OR (comment2 CONTAINS[cd] %@) OR (comment3 CONTAINS[cd] %@) OR (comment4 CONTAINS[cd] %@) OR (studyName CONTAINS[cd] %@) OR (modality CONTAINS[cd] %@) OR (accessionNumber CONTAINS[cd] %@) OR (performingPhysician CONTAINS[cd] %@) OR (referringPhysician CONTAINS[cd] %@) OR (institutionName CONTAINS[cd] %@)", s, s, s, s, s, s, s, s, s, s, s, s, s]];
+                    // SekhVet 1.2: the name as shown ("Gebhard,Corinne Dana", ^ -> space) is stored with ^ ("Gebhard,Corinne^Dana"), so
+                    // "Display only this patient" found nothing with All Fields. The name is matched part by part as well, as Patient Name does.
+                    [predicates addObject: [self patientsnamePredicate: s]];
                     if( includeSeriesDescriptions)
                     {
                         [predicates addObject: [NSPredicate predicateWithFormat: @"ANY series.name CONTAINS[cd] %@", s]];

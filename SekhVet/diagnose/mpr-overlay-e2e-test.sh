@@ -19,9 +19,10 @@ curl -s -m 5 -X POST http://127.0.0.1:8085/ -d '<?xml version="1.0"?><methodCall
 sleep 3
 pgrep -f "horos-vet/build.*MacOS/SekhVet" >/dev/null && { pkill -f "horos-vet/build.*MacOS/SekhVet"; sleep 3; }
 defaults write vet.kappa1.sekhvet.horos CloseAllWindowsBeforeXMLRPCOpen -bool NO
+defaults write vet.kappa1.sekhvet.horos SekhmetSettingsImportOffered -bool YES
 
 rm -f $LOG
-SEKHVET_MPR_OVERLAY_E2E_TEST=1 nohup $APP > $LOG 2>&1 &
+SEKHVET_SKIP_DISCLAIMER=1 SEKHVET_MPR_OVERLAY_E2E_TEST=1 nohup $APP > $LOG 2>&1 &
 APID=$!
 echo "gestartet, PID $APID"
 sleep 10

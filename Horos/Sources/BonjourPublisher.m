@@ -138,6 +138,7 @@ extern const char *GetPrivateIP(void);
 
 - (void)toggleSharing:(BOOL)activate
 {
+    if( [AppController sekhvetLegacyServersAllowed] == NO) activate = NO; // SekhVet Paket GD: no database sharing (port 8780) in a release build
     @try {
         if (activate && !_listener) {
             _listener = [[N2ConnectionListener alloc] initWithPort:8780 connectionClass:[O2DatabaseConnection class]];

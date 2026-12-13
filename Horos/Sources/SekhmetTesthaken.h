@@ -30,4 +30,14 @@ static inline const char *sekhvetTesthaken( const char *name) { return getenv( n
 #define sekhvetTesthaken( name) ((const char*) NULL)
 #endif
 
+// SekhVet Paket GD (07.12.2026, security review): values that can carry patient data (file names of reports,
+// patient IDs, search text) reach the system log only in a test build; the headless tests match on them.
+#if SEKHVET_TESTHAKEN
+#define SEKHVET_LOG_DATEI( pfad) ([(pfad) lastPathComponent])
+#define SEKHVET_LOG_PATIENT( wert) (wert)
+#else
+#define SEKHVET_LOG_DATEI( pfad) ([NSString stringWithFormat: @"<file>.%@", [(pfad) pathExtension]]) // nil-safe: a nil path gives "<file>.(null)"
+#define SEKHVET_LOG_PATIENT( wert) (@"<not logged>")
+#endif
+
 #endif

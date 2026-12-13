@@ -39,7 +39,8 @@
 + (NSArray*) seriesFolderNames:(NSArray*) series;                                   // seriennamen()
 + (NSString*) dataFilePath:(NSString*) folder number:(id) pathNumber string:(id) pathString inDatabase:(id) inDB;   // datei_pfad()
 + (NSDictionary*) readProtocol:(NSString*) targetFolder;                            // study_uid -> zip_relpfad (ok / unvollstaendig)
-+ (NSArray*) protocolRows:(NSString*) targetFolder;                                 // alle Zeilen als Dictionaries
++ (NSArray*) protocolRows:(NSString*) targetFolder;
++ (BOOL) verifyZip:(NSString*) zip entries:(NSUInteger) expected found:(NSUInteger*) found cancel:(BOOL*) cancel;   // zipinfo-Zahl + unzip -t (auch Paket FI)                                 // alle Zeilen als Dictionaries
 /** Exportiert die Studien. options: compress (BOOL), verifyExisting (BOOL: bereits exportierte fuer das Loeschen nachpruefen).
     progress(Zeile, i, n) laeuft auf dem Arbeitsfaden. Liefert counts (ok, unvollstaendig, fehler, uebersprungen), deletable
     (Studien, deren ZIP vollstaendig und nachgelesen ist: uid, zip, files, bytes), stopped, message. */

@@ -10,6 +10,10 @@
  SekhVet Paket DN (04.10.2026): filter by institution (field and a list
  stored per node), automatic refresh every 1-30 minutes like OsiriX'
  auto query/retrieve, optionally retrieving new results by itself.
+ SekhVet Paket GC (07.12.2026): "Query Patient" -- all studies of one patient ID on
+ the node, like Horos' "Query Selected Patient from Q&R Window"; the worklist
+ fields are kept and the automatic refresh pauses while a patient is shown.
+ Search row regrouped, green Search button, context menu on the results.
  Menue "Sekhmet > DICOMweb-Abfrage…".
  Teil des SekhVet-Forks von Horos, LGPL-3.0.
  ============================================================================*/
@@ -19,7 +23,7 @@
 
 extern NSString* const SekhmetDICOMwebNodesKey;   // Array von {name, url, user}
 
-@interface SekhmetDICOMweb : NSWindowController <NSTableViewDataSource, NSOutlineViewDataSource, NSOutlineViewDelegate, NSURLSessionDelegate, NSURLSessionDataDelegate, NSMenuDelegate>
+@interface SekhmetDICOMweb : NSWindowController <NSTableViewDataSource, NSOutlineViewDataSource, NSOutlineViewDelegate, NSURLSessionDelegate, NSURLSessionDataDelegate, NSMenuDelegate, NSWindowDelegate>
 {
     NSPopUpButton *nodePopup, *periodPopup; // Paket R: Zeitraum
     NSTextField *nameField, *idField, *dateFromField, *dateToField, *modalityField;
@@ -84,6 +88,12 @@ extern NSString* const SekhmetDICOMwebNodesKey;   // Array von {name, url, user}
     // SekhVet Paket EA: compressed transfer (JPEG-LS lossless) for WADO-RS
     NSButton *compressedButton;        // "Compressed transfer (JPEG-LS, lossless)"; stored in the prefs, missing = on
     BOOL retrieveCompressed;           // running job asked the node for JPEG-LS; a failure retries it once uncompressed
+    // SekhVet Paket GC: one patient instead of the worklist
+    NSDictionary *patientSaved;        // fields of the worklist before "Query Patient" (name, id, modality, from, to, period); nil = no patient shown
+    NSString *patientID;               // the patient ID (or name, if the study had no ID) being shown
+    NSButton *backButton;              // "Back to the list": restores patientSaved and searches again
+    NSButton *clearButton;             // empties name, ID and modality, period "Today"
+    int searchGeneration;              // only the answer of the newest search fills the list
 }
 
 + (SekhmetDICOMweb*) shared;
@@ -99,11 +109,16 @@ extern NSString* const SekhmetDICOMwebNodesKey;   // Array von {name, url, user}
 - (IBAction) sendToNode:(id) sender;            // Tag = Index in SekhmetDICOMwebNodesKey
 // SekhVet Paket DN: called once after launch -- starts the automatic refresh if it was on when SekhVet quit
 + (void) startAutoRefreshIfConfigured;
+// SekhVet Paket GC: show the window and search every study of this patient on the selected node (any date).
+// pid empty: searched by name instead; both empty: nothing is searched, the status line says why.
+- (void) queryPatientID:(NSString*) pid name:(NSString*) name;
+- (BOOL) showsPatient;
 #if SEKHVET_TESTHAKEN
 - (void) debugStowFromEnvironment;              // SEKHVET_STOW_TEST="a.dcm:b.dcm" [+ SEKHVET_DICOMWEB_PW], Knoten 0 (muss im Fenster angelegt sein)
 - (void) debugWadoFromEnvironment;              // SEKHVET_WADO_TEST="<StudyInstanceUID>" [+ SEKHVET_DICOMWEB_PW, SEKHVET_WADO_TEST_MOD="CT"], Knoten 0
 - (void) debugLocalListFromEnvironment;         // SekhVet Paket AM: SEKHVET_DICOMWEB_LIST_TEST="<Namensteil>" — Bestandsanzeige + Serien-Aufklappen
 - (void) debugAutoFromEnvironment;              // SekhVet Paket ED: SEKHVET_DICOMWEB_AUTO_TEST="<url>" [+ SEKHVET_DICOMWEB_AUTO_TEST_NAME] — Auto-Refresh 1 min + Auto-Retrieve gegen einen Testknoten
+- (void) debugPatientFromEnvironment;           // SekhVet Paket GC: SEKHVET_DICOMWEB_PATIENT_TEST="<url>" + SEKHVET_DICOMWEB_PATIENT_TEST_ID="<PatientID>"
 #endif // SEKHVET_TESTHAKEN
 
 @end

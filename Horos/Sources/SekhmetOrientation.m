@@ -140,6 +140,12 @@ static NSMutableDictionary *sekhmetStatus = nil;         // NSValue(viewer) -> s
 static NSMutableDictionary *sekhmetApplied2D = nil;      // SekhVet Paket CS: NSValue(viewer) -> seriesUID the protocol turned ("Off" undoes it)
 static NSMutableDictionary *sekhmetStationCache = nil;   // srcFile -> StationName
 
+#if SEKHVET_TESTHAKEN
+@interface SekhmetEinrasten (SekhVetFXTest)   // SekhVet Paket FX: only the test hook calls it
++ (void) debugTest;
+@end
+#endif
+
 @interface SekhmetOrientation ()
 + (NSString*) applyToViewerInternal:(ViewerController*) v;
 + (NSString*) applyDXRulesToView:(DCMView*) view pix:(DCMPix*) pix modality:(NSString*) modality;
@@ -1404,9 +1410,11 @@ static NSString* sekhmetOrientReason( int r)
     }
     if( sekhvetTesthaken( "SEKHVET_HP_SWITCH_TEST")) [self performSelector: @selector(debugHPSwitch) withObject: nil afterDelay: 20 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
     if( sekhvetTesthaken( "SEKHVET_DOUBLE_MPR_ZOOM_TEST")) [self performSelector: @selector(debugDoubleMPRZoom) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket AT
+    if( sekhvetTesthaken( "SEKHVET_EINRAST_TEST")) [SekhmetEinrasten performSelector: @selector(debugTest) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket FX
     if( sekhvetTesthaken( "SEKHVET_MPR_LAYOUT_TEST")) [self performSelector: @selector(debugLayoutSync) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket EH
     if( sekhvetTesthaken( "SEKHVET_MPR_OFFSET_TEST")) [MPRController performSelector: @selector(sekhmetDebugOffsetSync) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket EL
     if( sekhvetTesthaken( "SEKHVET_MPR_RCLICK_TEST")) [self performSelector: @selector(debugMPRRightClick) withObject: nil afterDelay: 20 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket DQ
+    if( sekhvetTesthaken( "SEKHVET_FW_TEST")) [self performSelector: @selector(debugFW) withObject: nil afterDelay: 25 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]]; // SekhVet Paket FW
 }
 #endif // SEKHVET_TESTHAKEN
 
@@ -1694,6 +1702,92 @@ static float ltKeepH = -1, ltKeepV = -1;        // Stand, der sich NICHT aendern
     NSLog( @"SekhVet Layout-Sync ERGEBNIS %d/6 (Schalter zurueck auf %d)", ltOk, ltWasOn);
     [ltCtl release]; ltCtl = nil;
 }
+
+// SekhVet Paket FW: Gegenprobe der Fangschaltung (MPRDCMView sekhmetFWLog). SEKHVET_FW_TEST=1 zusammen mit SEKHVET_MPR_TEST=all.
+// Schritt 1 normaler Klick (mouseDown + mouseUp) in Ansicht 1 -> KEINE FW-Zeile
+// Schritt 2 Fensterung von Ansicht 1 auf das Zehnfache            -> "WL/WW jump"
+// Schritt 3 Ziehen in Ansicht 2 ohne deren mouseDown              -> "mouseDragged without"
+// Schritt 4 mouseUp in Ansicht 3 ohne deren mouseDown             -> "mouseUp without"
+// Schritt 5 Mittelklick (other down+up) in Ansicht 3, dann mouseUp ohne mouseDown -> "mouseUp without" (1.2-Pruefung:
+//           otherMouseDown laeuft durch mouseDown und setzte den Merker, sein Up kam nie an mouseUp vorbei)
+// Das Skript SekhVet/diagnose/fw-e2e.sh zaehlt die FW-Zeilen zwischen den Marken "SekhVet FW-Test Schritt n".
+static MPRController *fwC = nil;
+
++ (NSEvent*) fwEvent:(NSEventType) t in:(MPRDCMView*) v at:(NSPoint) rel
+{
+    NSRect b = [v bounds];
+    NSPoint p = [v convertPoint: NSMakePoint( NSMinX( b) + b.size.width * rel.x, NSMinY( b) + b.size.height * rel.y) toView: nil];
+    BOOL up = (t == NSEventTypeLeftMouseUp || t == NSEventTypeOtherMouseUp);
+    return [NSEvent mouseEventWithType: t location: p modifierFlags: 0 timestamp: [[NSProcessInfo processInfo] systemUptime]
+                          windowNumber: [[v window] windowNumber] context: nil eventNumber: 0 clickCount: 1 pressure: up ? 0 : 1];
+}
+
++ (void) debugFW
+{
+    for( NSWindow *w in [NSApp windows])
+        if( [[w windowController] isKindOfClass: [MPRController class]] && [(MPRController*) [w windowController] windowWillClose] == NO) { fwC = (MPRController*) [w windowController]; break; }
+    if( fwC == nil) { NSLog( @"SekhVet FW-Test: kein MPR-Fenster"); return; }
+    MPRDCMView *v = [fwC sekhmetView: 0];
+    [NSApp activateIgnoringOtherApps: YES];
+    [[v window] makeKeyAndOrderFront: nil];
+    NSLog( @"SekhVet FW-Test Schritt 1 (normaler Klick, erwartet 0)");
+    [v mouseDown: [self fwEvent: NSEventTypeLeftMouseDown in: v at: NSMakePoint( 0.15, 0.15)]];
+    [v mouseUp: [self fwEvent: NSEventTypeLeftMouseUp in: v at: NSMakePoint( 0.15, 0.15)]];
+    [self performSelector: @selector(debugFW2) withObject: nil afterDelay: 1.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugFW2
+{
+    MPRDCMView *v = [fwC sekhmetView: 0];
+    NSLog( @"SekhVet FW-Test Schritt 2 (Sprung, erwartet 1) WL/WW vorher %.0f/%.0f", [v curWL], [v curWW]);
+    [v setWLWW: [v curWL] : [v curWW] * 10];
+    [self performSelector: @selector(debugFW3) withObject: nil afterDelay: 1.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugFW3
+{
+    MPRDCMView *v = [fwC sekhmetView: 1];
+    NSLog( @"SekhVet FW-Test Schritt 3 (Ziehen ohne mouseDown, erwartet >= 1)");
+    float wl[ 3], ww[ 3];
+    for( int i = 0; i < 3; i++) { wl[ i] = [[fwC sekhmetView: i] curWL]; ww[ i] = [[fwC sekhmetView: i] curWW]; }
+    [v mouseDragged: [self fwEvent: NSEventTypeLeftMouseDragged in: v at: NSMakePoint( 0.2, 0.2)]];
+    BOOL gleich = YES;
+    NSMutableString *t = [NSMutableString string];
+    for( int i = 0; i < 3; i++)
+    {
+        MPRDCMView *w = [fwC sekhmetView: i];
+        if( [w curWL] != wl[ i] || [w curWW] != ww[ i]) gleich = NO;
+        [t appendFormat: @" A%d %.0f/%.0f->%.0f/%.0f", i + 1, wl[ i], ww[ i], [w curWL], [w curWW]];
+    }
+    NSLog( @"SekhVet FW-Test Fensterung nach Ziehen ohne mouseDown: %@%@", gleich ? @"UNVERAENDERT" : @"VERAENDERT", t);
+    [self performSelector: @selector(debugFW4) withObject: nil afterDelay: 1.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugFW4
+{
+    MPRDCMView *v = [fwC sekhmetView: 2];
+    NSLog( @"SekhVet FW-Test Schritt 4 (mouseUp ohne mouseDown, erwartet >= 1)");
+    [v mouseUp: [self fwEvent: NSEventTypeLeftMouseUp in: v at: NSMakePoint( 0.2, 0.2)]];
+    [self performSelector: @selector(debugFW5) withObject: nil afterDelay: 1.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugFW5
+{
+    MPRDCMView *v = [fwC sekhmetView: 2];
+    [v otherMouseDown: [self fwEvent: NSEventTypeOtherMouseDown in: v at: NSMakePoint( 0.3, 0.3)]];
+    [v otherMouseUp: [self fwEvent: NSEventTypeOtherMouseUp in: v at: NSMakePoint( 0.3, 0.3)]];
+    [self performSelector: @selector(debugFW5b) withObject: nil afterDelay: 1.2 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];   // FW logs at most once a second
+}
+
++ (void) debugFW5b
+{
+    MPRDCMView *v = [fwC sekhmetView: 2];
+    NSLog( @"SekhVet FW-Test Schritt 5 (Mittelklick, danach mouseUp ohne mouseDown, erwartet >= 1)");
+    [v mouseUp: [self fwEvent: NSEventTypeLeftMouseUp in: v at: NSMakePoint( 0.2, 0.2)]];
+    [self performSelector: @selector(debugFWEnde) withObject: nil afterDelay: 1.5 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
++ (void) debugFWEnde { NSLog( @"SekhVet FW-Test ENDE"); }
 
 // SekhVet Paket DQ: MPR-Rechtsklickmenue, danach Linksklick aufs Fadenkreuz und ziehen (Eigentuemer 05.10.: "manchmal kommt
 // man nicht zurueck zum Fadenkreuz-Modus, manchmal springen WL/WW nach sehr schwarz/sehr grau").

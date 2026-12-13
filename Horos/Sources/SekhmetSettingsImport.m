@@ -7,6 +7,7 @@
 #import "QueryController.h"
 #import "BrowserController.h"   // SekhVet Paket EQ: Datenordner der offenen Datenbank
 #import "DicomDatabase.h"
+#import "SekhmetEinstellungen.h"   // SekhVet Paket GE: no Horos offer when a clinic profile is installed
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -102,6 +103,7 @@ static SekhmetSettingsImport *sekhmetSettingsImportShared = nil;
     if( [d boolForKey: SekhmetSettingsImportOfferedKey]) return;
     [d setBool: YES forKey: SekhmetSettingsImportOfferedKey];
     if( [self hasOwnNodes]) return;
+    if( [SekhmetEinstellungen klinikProfilVorhanden]) return;   // SekhVet Paket GE: the clinic profile brings the nodes a moment later; the menu item stays
     NSArray *q = [self foundSources];
     if( q.count == 0) return;
     [[self shared] show: nil];

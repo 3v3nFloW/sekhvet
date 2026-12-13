@@ -26,6 +26,8 @@
 extern NSString* const SekhmetSettingsFileExtension;          // "sekhvet-settings"
 extern NSString* const SekhmetPracticeSettingsFolderKey;      // path of the practice settings folder (machine setting, never exported)
 extern NSString* const SekhmetPracticeSettingsAutoApplyKey;   // BOOL, default NO
+extern NSString* const SekhmetClinicFileExtension;            // "sekhvet-clinic" (SekhVet Paket GE)
+extern NSString* const SekhmetSettingsTakenOverNotification; // posted after settings were taken over (windows that keep a copy reload)
 
 @interface SekhmetEinstellungen : NSObject
 
@@ -44,6 +46,22 @@ extern NSString* const SekhmetPracticeSettingsAutoApplyKey;   // BOOL, default N
 + (NSDictionary*) gepruefterDateiInhalt:(id) plist fehler:(NSString**) fehler;   // nil = not a SekhVet settings file
 + (NSDictionary*) vorgabeVersionen;                             // { group: NSNumber }
 
+// ---- SekhVet Paket GE: clinic profile (signed, from /Library/Application Support/SekhVet/Clinic) ----
+// File format: the line "SEKHVET-CLINIC-1\n", a 2-byte big-endian signature length, the ECDSA P-256 signature (X9.62 DER,
+// SHA-256) over the payload, then the payload = a SekhVet settings file (XML plist) with "Clinic" and "Revision".
+// The signature is checked over the exact bytes first; only then is the payload parsed (and checked like any settings
+// file: blocked keys stay blocked, unknown keys are dropped). "oeffentlich" = raw X9.63 public key (65 bytes, 04|X|Y).
+// Returns nil and an English reason unless signature, clinic name and a revision greater than "mindestRevision" hold.
++ (NSDictionary*) gepruefteKlinikDatei:(NSData*) roh schluessel:(NSData*) oeffentlich klinik:(NSString*) klinik mindestRevision:(NSInteger) mindestRevision fehler:(NSString**) fehler;
+// Managed entries: the clinic's entries (by name) replace entries of the same name and those it managed before; the
+// user's own entries stay behind them. Entries without a name are always the user's own.
++ (NSArray*) liste:(NSArray*) eigen mitKlinik:(NSArray*) klinik vorherVerwaltet:(NSArray*) vorher;
++ (NSArray*) verwalteteListenSchluessel;                         // SERVERS, SekhmetDICOMwebNodes, SekhmetReportSendPractices
+// The domain after a clinic profile: list keys as managed entries (verwaltet = { key: [names] } of the last profile),
+// SekhmetReportSendSettings replaced but the local "baseFolder" kept, the other network keys (selected node, filters)
+// untouched, every other group replaced as a whole like a take-over. "neuVerwaltet" receives the names to remember.
++ (NSDictionary*) domain:(NSDictionary*) domain nachKlinikProfil:(NSDictionary*) werte verwaltet:(NSDictionary*) verwaltet neuVerwaltet:(NSDictionary**) neuVerwaltet;
+
 @end
 
 #ifndef SEKHVET_LOGIC_TEST
@@ -52,6 +70,8 @@ extern NSString* const SekhmetPracticeSettingsAutoApplyKey;   // BOOL, default N
 + (void) beimStart;            // backup for a new build, defaults offer, practice folder (called once after launch)
 + (void) wurdeAktiv;           // practice folder check when SekhVet comes to the front
 + (NSMenu*) menu;              // Vet Tools > Vet Settings
++ (BOOL) klinikSchaltetUpdatePruefungAus;   // SekhVet Paket GE: clinic.plist "UpdateCheck" = "off"
++ (BOOL) klinikProfilVorhanden;             // SekhVet Paket GE: a trusted clinic.plist is installed (it brings the nodes)
 #if SEKHVET_TESTHAKEN
 + (void) debugFromEnvironment; // SEKHVET_SETTINGS_TEST=1
 #endif

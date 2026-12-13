@@ -82,15 +82,48 @@ int main( int argc, char **argv)
         check( @"das einzige brauchbare Release der kaputten Liste wird gefunden (build 132, Name = leerer Tag, Seite = Releases)", [k[@"build"] integerValue] == 132 && [k[@"name"] isEqualToString: @""] && [k[@"seite"] isEqualToString: releases] && [k[@"notizen"] isEqualToString: @""], k);
         check( @"draft als NSNull gilt nicht als Entwurf, draft = YES schon", [SekhmetUpdate angebotAus: @{ @"draft": @YES, @"tag_name": @"v1.0", @"assets": @[ @{ @"name": @"SekhVet-1.0-build130-macOS.dmg", @"browser_download_url": gut}]} betas: NO] == nil, nil);
 
-        printf( "[Neuestes Release ohne Build-Nummer]\n");
-        NSDictionary *ohne = rel( @"v1.1", NO, NO, @[ @"SekhVet.dmg"]);
+        printf( "[Neuestes Release ohne Build-Nummer und ohne Versions-Tag]\n");
+        // Paket ET: "v1.1" ist seither ueber die Version vergleichbar; unklar bleibt nur ein Tag ohne beides
+        NSDictionary *ohne = rel( @"release-final", NO, NO, @[ @"SekhVet.dmg"]);
         check( @"wird nicht angeboten …", [SekhmetUpdate angebotAus: ohne betas: NO] == nil, nil);
         NSDictionary *u = [SekhmetUpdate unklaresReleaseAus: ohne betas: NO];
-        check( @"… aber als nicht vergleichbar gemeldet (Name, Seite)", [u[@"name"] isEqualToString: @"SekhVet v1.1"] && [u[@"seite"] hasPrefix: releases], u);
+        check( @"… aber als nicht vergleichbar gemeldet (Name, Seite)", [u[@"name"] isEqualToString: @"SekhVet release-final"] && [u[@"seite"] hasPrefix: releases], u);
         check( @"neuestes MIT Nummer → nichts Unklares", [SekhmetUpdate unklaresReleaseAus: @[ rel( @"v1.1", NO, NO, @[ @"SekhVet-1.1-build140-macOS.dmg"]), ohne] betas: NO] == nil, nil);
         check( @"Entwurf ohne Nummer vor einem nummerierten → nichts Unklares", [SekhmetUpdate unklaresReleaseAus: @[ rel( @"v1.2", NO, YES, @[ @"SekhVet.dmg"]), rel( @"v1.1", NO, NO, @[ @"SekhVet-1.1-build140-macOS.dmg"])] betas: NO] == nil, nil);
         check( @"ohne Nummer vor einem aelteren nummerierten → unklar gemeldet, das aeltere bleibt das Angebot", [SekhmetUpdate unklaresReleaseAus: @[ ohne, rel( @"v1.0", NO, NO, @[ @"SekhVet-1.0-build130-macOS.dmg"])] betas: NO] != nil && [[SekhmetUpdate angebotAus: @[ ohne, rel( @"v1.0", NO, NO, @[ @"SekhVet-1.0-build130-macOS.dmg"])] betas: NO][@"build"] integerValue] == 130, nil);
         check( @"echte Antwort vom 27.09.2026 → nichts Unklares", [SekhmetUpdate unklaresReleaseAus: liste betas: YES] == nil && [SekhmetUpdate unklaresReleaseAus: liste betas: NO] == nil, nil);
+
+        // SekhVet Paket ET: 1.1.3 wurde am 07.11.2026 ohne "build<N>" im DMG-Namen veroeffentlicht;
+        // der Tag "v1.1.3" wurde als Build 3 gelesen -> "up-to-date" fuer alle aelteren Builds.
+        printf( "[Paket ET: Version statt Build-Nummer]\n");
+        // 1.2 review: "build" only as its own word; the real 1.1.3 name and the planned 1.2 name
+        check( @"DMG „SekhVet-1.2-rebuild2-macOS.dmg\", Tag v1.2 → 0 (rebuild2 ist kein Build 2)", [SekhmetUpdate buildAusName: @"SekhVet-1.2-rebuild2-macOS.dmg" tag: @"v1.2"] == 0, nil);
+        check( @"DMG „SekhVet-1.1.3-build209-macOS.dmg\" → 209, „SekhVet-1.2-build281-macOS.dmg\" → 281, „SekhVet_Build_282.dmg\" → 282",
+               [SekhmetUpdate buildAusName: @"SekhVet-1.1.3-build209-macOS.dmg" tag: @"v1.1.3"] == 209 && [SekhmetUpdate buildAusName: @"SekhVet-1.2-build281-macOS.dmg" tag: @"v1.2"] == 281
+               && [SekhmetUpdate buildAusName: @"SekhVet_Build_282.dmg" tag: @"v1.2"] == 282, nil);
+        check( @"DMG ohne Nummer, Tag v1.1.3 → 0 (nicht Build 3)", [SekhmetUpdate buildAusName: @"SekhVet-1.1.3-macOS.dmg" tag: @"v1.1.3"] == 0 && [SekhmetUpdate buildAusName: @"SekhVet.dmg" tag: @"v2.0.0.1"] == 0, nil);
+        check( @"Tag v1.0-beta.117 / v1.0-130 bleiben Build-Nummern", [SekhmetUpdate buildAusName: @"SekhVet.dmg" tag: @"v1.0-beta.117"] == 117 && [SekhmetUpdate buildAusName: @"SekhVet.dmg" tag: @"v1.0-130"] == 130, nil);
+        check( @"versionAusTag: v1.1.3 → 1.1.3, 1.2 → 1.2, V2 → 2", [[SekhmetUpdate versionAusTag: @"v1.1.3"] isEqualToString: @"1.1.3"] && [[SekhmetUpdate versionAusTag: @"1.2"] isEqualToString: @"1.2"] && [[SekhmetUpdate versionAusTag: @"V2"] isEqualToString: @"2"], [SekhmetUpdate versionAusTag: @"v1.1.3"]);
+        check( @"versionAusTag: Beta, Build-Suffix, Unsinn → nil", [SekhmetUpdate versionAusTag: @"v1.0-beta.117"] == nil && [SekhmetUpdate versionAusTag: @"v1.0-130"] == nil && [SekhmetUpdate versionAusTag: @"v1..1"] == nil && [SekhmetUpdate versionAusTag: @""] == nil && [SekhmetUpdate versionAusTag: (id) @7] == nil && [SekhmetUpdate versionAusTag: nil] == nil, nil);
+        check( @"1.1.3 > 1.1.2, 1.10 > 1.9, 1.2 < 1.10", [SekhmetUpdate vergleicheVersion: @"1.1.3" mit: @"1.1.2"] == NSOrderedDescending && [SekhmetUpdate vergleicheVersion: @"1.10" mit: @"1.9"] == NSOrderedDescending && [SekhmetUpdate vergleicheVersion: @"1.2" mit: @"1.10"] == NSOrderedAscending, nil);
+        check( @"1.1 == 1.1.0, 1.1.3 == 1.1.3", [SekhmetUpdate vergleicheVersion: @"1.1" mit: @"1.1.0"] == NSOrderedSame && [SekhmetUpdate vergleicheVersion: @"1.1.3" mit: @"1.1.3"] == NSOrderedSame, nil);
+        check( @"Build-Nummer hat Vorrang vor der Version", ![SekhmetUpdate angebot: @{ @"build": @140, @"version": @"1.1"} istNeuerAlsBuild: 150 version: @"1.0"] && [SekhmetUpdate angebot: @{ @"build": @160, @"version": @"1.0"} istNeuerAlsBuild: 150 version: @"1.1"], nil);
+        check( @"ohne Build: Version entscheidet", [SekhmetUpdate angebot: @{ @"build": @0, @"version": @"1.2"} istNeuerAlsBuild: 300 version: @"1.1.3"] && ![SekhmetUpdate angebot: @{ @"build": @0, @"version": @"1.1.3"} istNeuerAlsBuild: 1 version: @"1.1.3"], nil);
+        check( @"ohne Build und ohne eigene Version / ohne Angebot → nicht neuer", ![SekhmetUpdate angebot: @{ @"build": @0, @"version": @"1.2"} istNeuerAlsBuild: 1 version: @""] && ![SekhmetUpdate angebot: nil istNeuerAlsBuild: 1 version: @"1.0"] && ![SekhmetUpdate angebot: @{ @"build": @0, @"version": @""} istNeuerAlsBuild: 1 version: @"1.0"], nil);
+
+        printf( "[Echte GitHub-Antwort 1.1.3 wie am 07.11.2026 veroeffentlicht (DMG ohne build<N>)]\n");
+        id v113 = [NSJSONSerialization JSONObjectWithData: [NSData dataWithContentsOfFile: @(argv[2])] options: 0 error: nil];
+        NSDictionary *a113 = [SekhmetUpdate angebotAus: v113 betas: NO];
+        check( @"Angebot: Build 0, Version 1.1.3, DMG-Link des Releases", [a113[@"build"] integerValue] == 0 && [a113[@"version"] isEqualToString: @"1.1.3"] && [a113[@"dmg"] hasSuffix: @"/v1.1.3/SekhVet-1.1.3-macOS.dmg"], a113);
+        check( @"1.1.2 (Build 197) bekommt es angeboten", [SekhmetUpdate angebot: a113 istNeuerAlsBuild: 197 version: @"1.1.2"], nil);
+        check( @"1.1.3 (Build 209/210) nicht", ![SekhmetUpdate angebot: a113 istNeuerAlsBuild: 209 version: @"1.1.3"] && ![SekhmetUpdate angebot: a113 istNeuerAlsBuild: 210 version: @"1.1.3"], nil);
+        check( @"kein „unklar“ mehr", [SekhmetUpdate unklaresReleaseAus: v113 betas: NO] == nil, nil);
+
+        printf( "[Echte GitHub-Antwort 1.1.3 nach der Umbenennung (build209, 11.11.2026)]\n");
+        id v113b = [NSJSONSerialization JSONObjectWithData: [NSData dataWithContentsOfFile: @(argv[3])] options: 0 error: nil];
+        NSDictionary *b113 = [SekhmetUpdate angebotAus: v113b betas: NO];
+        check( @"Angebot: Build 209", [b113[@"build"] integerValue] == 209 && [b113[@"dmg"] hasSuffix: @"SekhVet-1.1.3-build209-macOS.dmg"], b113);
+        check( @"Build 197 ja, 209 nein", [SekhmetUpdate angebot: b113 istNeuerAlsBuild: 197 version: @"1.1.2"] && ![SekhmetUpdate angebot: b113 istNeuerAlsBuild: 209 version: @"1.1.3"], nil);
 
         printf( fail ? "▸ ROT (%d/%d)\n" : "▸ GRÜN (%d)\n", fail ? fail : pass, pass + fail);
     }

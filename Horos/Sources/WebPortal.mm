@@ -465,6 +465,7 @@ static NSString* DefaultWebPortalDatabasePath = nil;
 }
 
 -(void)startAcceptingConnections {
+	if( [AppController sekhvetLegacyServersAllowed] == NO) { NSLog( @"SekhVet: web portal not available in SekhVet"); return; } // SekhVet Paket GD
 	if (!isAcceptingConnections) {
 		@try {
 			// Initialize an array to reference all the threads

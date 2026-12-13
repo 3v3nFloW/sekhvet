@@ -1027,6 +1027,18 @@
 		5EC0000000000000000002D5 /* SekhmetRestrictedUnarchiver.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002D4 /* SekhmetRestrictedUnarchiver.m */; };
 		5EC0000000000000000002B2 /* SekhmetUpdate.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002B1 /* SekhmetUpdate.m */; };
 		5EC0000000000000000002F2 /* SekhmetSettingsImport.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F1 /* SekhmetSettingsImport.m */; };
+		5EC000000000000000000306 /* SekhmetBefundFelder.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000305 /* SekhmetBefundFelder.m */; };
+		5EC000000000000000000308 /* SekhmetBefundFelder+App.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000307 /* SekhmetBefundFelder+App.m */; };
+		5EC000000000000000000301 /* SekhmetBefundVersand.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000300 /* SekhmetBefundVersand.m */; };
+		5EC000000000000000000303 /* SekhmetBefundVersand+App.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000302 /* SekhmetBefundVersand+App.m */; };
+		5EC000000000000000000401 /* SekhmetDICOMExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000400 /* SekhmetDICOMExport.m */; };
+		5EC000000000000000000A01 /* SekhmetScreenshot.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000A00 /* SekhmetScreenshot.m */; };
+		5EC000000000000000000403 /* SekhmetDICOMExport+App.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000402 /* SekhmetDICOMExport+App.m */; };
+		5EC000000000000000000501 /* SekhmetTeachingCase.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000500 /* SekhmetTeachingCase.m */; };
+		5EC000000000000000000503 /* SekhmetTeachingCase+App.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000502 /* SekhmetTeachingCase+App.m */; };
+		5EC000000000000000000801 /* SekhmetLehrfallBrowser.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000800 /* SekhmetLehrfallBrowser.m */; };
+		5EC000000000000000000901 /* SekhmetSchlagwortKatalog.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000900 /* SekhmetSchlagwortKatalog.m */; };
+		5EC000000000000000000904 /* SekhmetSymbole.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC000000000000000000903 /* SekhmetSymbole.m */; };
 		5EC0000000000000000002F5 /* SekhmetToolbarMore.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F4 /* SekhmetToolbarMore.m */; };
 		5EC0000000000000000002F8 /* SekhmetArchivExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002F7 /* SekhmetArchivExport.m */; };
 		5EC0000000000000000002C2 /* SekhmetLupe.m in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0000000000000000002C1 /* SekhmetLupe.m */; };
@@ -4386,6 +4398,27 @@
 		5EC0000000000000000002B3 /* SekhmetUpdate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetUpdate.h; sourceTree = "<group>"; };
 		5EC0000000000000000002F1 /* SekhmetSettingsImport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetSettingsImport.m; sourceTree = "<group>"; };
 		5EC0000000000000000002F3 /* SekhmetSettingsImport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetSettingsImport.h; sourceTree = "<group>"; };
+		5EC000000000000000000305 /* SekhmetBefundFelder.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetBefundFelder.m"; sourceTree = "<group>"; };
+		5EC000000000000000000307 /* SekhmetBefundFelder+App.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetBefundFelder+App.m"; sourceTree = "<group>"; };
+		5EC000000000000000000309 /* SekhmetBefundFelder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetBefundFelder.h; sourceTree = "<group>"; };
+		5EC000000000000000000300 /* SekhmetBefundVersand.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetBefundVersand.m"; sourceTree = "<group>"; };
+		5EC000000000000000000302 /* SekhmetBefundVersand+App.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetBefundVersand+App.m"; sourceTree = "<group>"; };
+		5EC000000000000000000304 /* SekhmetBefundVersand.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetBefundVersand.h; sourceTree = "<group>"; };
+		5EC000000000000000000400 /* SekhmetDICOMExport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetDICOMExport.m"; sourceTree = "<group>"; };
+		5EC000000000000000000A00 /* SekhmetScreenshot.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetScreenshot.m; sourceTree = "<group>"; };
+		5EC000000000000000000A02 /* SekhmetScreenshot.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetScreenshot.h; sourceTree = "<group>"; };
+		5EC000000000000000000402 /* SekhmetDICOMExport+App.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetDICOMExport+App.m"; sourceTree = "<group>"; };
+		5EC000000000000000000404 /* SekhmetDICOMExport.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetDICOMExport.h; sourceTree = "<group>"; };
+		5EC000000000000000000500 /* SekhmetTeachingCase.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetTeachingCase.m"; sourceTree = "<group>"; };
+		5EC000000000000000000502 /* SekhmetTeachingCase+App.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = "SekhmetTeachingCase+App.m"; sourceTree = "<group>"; };
+		5EC000000000000000000504 /* SekhmetTeachingCase.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetTeachingCase.h; sourceTree = "<group>"; };
+		5EC000000000000000000506 /* SekhmetZipWriter.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetZipWriter.h; sourceTree = "<group>"; };
+		5EC000000000000000000800 /* SekhmetLehrfallBrowser.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetLehrfallBrowser.m; sourceTree = "<group>"; };
+		5EC000000000000000000802 /* SekhmetLehrfallBrowser.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetLehrfallBrowser.h; sourceTree = "<group>"; };
+		5EC000000000000000000900 /* SekhmetSchlagwortKatalog.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetSchlagwortKatalog.m; sourceTree = "<group>"; };
+		5EC000000000000000000902 /* SekhmetSchlagwortKatalog.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetSchlagwortKatalog.h; sourceTree = "<group>"; };
+		5EC000000000000000000903 /* SekhmetSymbole.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetSymbole.m; sourceTree = "<group>"; };
+		5EC000000000000000000905 /* SekhmetSymbole.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetSymbole.h; sourceTree = "<group>"; };
 		5EC0000000000000000002F4 /* SekhmetToolbarMore.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetToolbarMore.m; sourceTree = "<group>"; };
 		5EC0000000000000000002F6 /* SekhmetToolbarMore.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = SekhmetToolbarMore.h; sourceTree = "<group>"; };
 		5EC0000000000000000002F7 /* SekhmetArchivExport.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SekhmetArchivExport.m; sourceTree = "<group>"; };
@@ -7647,6 +7680,27 @@
 				5EC0000000000000000002B1 /* SekhmetUpdate.m */,
 				5EC0000000000000000002F3 /* SekhmetSettingsImport.h */,
 				5EC0000000000000000002F1 /* SekhmetSettingsImport.m */,
+				5EC000000000000000000309 /* SekhmetBefundFelder.h */,
+				5EC000000000000000000305 /* SekhmetBefundFelder.m */,
+				5EC000000000000000000307 /* SekhmetBefundFelder+App.m */,
+				5EC000000000000000000304 /* SekhmetBefundVersand.h */,
+				5EC000000000000000000404 /* SekhmetDICOMExport.h */,
+				5EC000000000000000000A02 /* SekhmetScreenshot.h */,
+				5EC000000000000000000A00 /* SekhmetScreenshot.m */,
+				5EC000000000000000000400 /* SekhmetDICOMExport.m */,
+				5EC000000000000000000402 /* SekhmetDICOMExport+App.m */,
+				5EC000000000000000000504 /* SekhmetTeachingCase.h */,
+				5EC000000000000000000500 /* SekhmetTeachingCase.m */,
+				5EC000000000000000000502 /* SekhmetTeachingCase+App.m */,
+				5EC000000000000000000506 /* SekhmetZipWriter.h */,
+				5EC000000000000000000802 /* SekhmetLehrfallBrowser.h */,
+				5EC000000000000000000800 /* SekhmetLehrfallBrowser.m */,
+				5EC000000000000000000902 /* SekhmetSchlagwortKatalog.h */,
+				5EC000000000000000000900 /* SekhmetSchlagwortKatalog.m */,
+				5EC000000000000000000905 /* SekhmetSymbole.h */,
+				5EC000000000000000000903 /* SekhmetSymbole.m */,
+				5EC000000000000000000300 /* SekhmetBefundVersand.m */,
+				5EC000000000000000000302 /* SekhmetBefundVersand+App.m */,
 				5EC0000000000000000002F6 /* SekhmetToolbarMore.h */,
 				5EC0000000000000000002F4 /* SekhmetToolbarMore.m */,
 				5EC0000000000000000002F9 /* SekhmetArchivExport.h */,
@@ -11225,6 +11279,18 @@
 				5EC0000000000000000002D5 /* SekhmetRestrictedUnarchiver.m in Sources */,
 				5EC0000000000000000002B2 /* SekhmetUpdate.m in Sources */,
 				5EC0000000000000000002F2 /* SekhmetSettingsImport.m in Sources */,
+				5EC000000000000000000306 /* SekhmetBefundFelder.m in Sources */,
+				5EC000000000000000000308 /* SekhmetBefundFelder+App.m in Sources */,
+				5EC000000000000000000301 /* SekhmetBefundVersand.m in Sources */,
+				5EC000000000000000000303 /* SekhmetBefundVersand+App.m in Sources */,
+				5EC000000000000000000401 /* SekhmetDICOMExport.m in Sources */,
+				5EC000000000000000000A01 /* SekhmetScreenshot.m in Sources */,
+				5EC000000000000000000403 /* SekhmetDICOMExport+App.m in Sources */,
+				5EC000000000000000000501 /* SekhmetTeachingCase.m in Sources */,
+				5EC000000000000000000503 /* SekhmetTeachingCase+App.m in Sources */,
+				5EC000000000000000000801 /* SekhmetLehrfallBrowser.m in Sources */,
+				5EC000000000000000000901 /* SekhmetSchlagwortKatalog.m in Sources */,
+				5EC000000000000000000904 /* SekhmetSymbole.m in Sources */,
 				5EC0000000000000000002F5 /* SekhmetToolbarMore.m in Sources */,
 				5EC0000000000000000002F8 /* SekhmetArchivExport.m in Sources */,
 				5EC0000000000000000002C2 /* SekhmetLupe.m in Sources */,

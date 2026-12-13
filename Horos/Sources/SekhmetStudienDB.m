@@ -630,6 +630,63 @@ static NSString *sekhmetCount( NSUInteger n) { return [NSNumberFormatter localiz
 }
 
 #if SEKHVET_TESTHAKEN
+// SEKHVET_USB_TEST=1 - diagnosis: a mounted volume with DICOMDIR appears in Sources; click it three times like a user
+static int sekhmetUSBSchritt = 0;
++ (void) debugUSBLog:(NSString*) wo
+{
+    BrowserController *b = [BrowserController currentBrowser];
+    NSArrayController *ac = [b valueForKey: @"_sourcesArrayController"];
+    NSTableView *tv = [b valueForKey: @"_sourcesTableView"];
+    NSLog( @"SekhVet USB test [%@]: browser DB = %@ | selected row %ld", wo, [[b database] baseDirPath], (long)[tv selectedRow]);
+    NSInteger i = 0;
+    for( id s in [ac arrangedObjects])
+        NSLog( @"SekhVet USB test [%@]:   row %ld %@ \"%@\" loc=%@ detected=%d", wo, (long)i++, NSStringFromClass([s class]), [s description], [s valueForKey: @"location"], [[s valueForKey: @"detected"] boolValue]);
+    for( NSDictionary *d in [[NSUserDefaults standardUserDefaults] objectForKey: @"localDatabasePaths"])
+        NSLog( @"SekhVet USB test [%@]:   pref %@ = %@", wo, [d valueForKey: @"Description"], [d valueForKey: @"Path"]);
+}
+
++ (NSInteger) debugUSBRow
+{
+    NSArrayController *ac = [[BrowserController currentBrowser] valueForKey: @"_sourcesArrayController"];
+    NSInteger i = 0;
+    for( id s in [ac arrangedObjects])
+    {
+        if( [NSStringFromClass([s class]) isEqualToString: @"MountedDatabaseNodeIdentifier"] && [[s valueForKey: @"detected"] boolValue]) return i;
+        i++;
+    }
+    return -1;
+}
+
++ (void) debugUSBFromEnvironment
+{
+    if( sekhvetTesthaken( "SEKHVET_USB_TEST") == NULL) return;
+    NSTableView *tv = [[BrowserController currentBrowser] valueForKey: @"_sourcesTableView"];
+    NSInteger row = [self debugUSBRow];
+    if( sekhmetUSBSchritt == 0)
+    {
+        if( row < 0) { [self performSelector: _cmd withObject: nil afterDelay: 1]; return; }
+        [self debugUSBLog: @"mounted, detected"];
+        sekhmetUSBSchritt = 1;
+        [self performSelector: _cmd withObject: nil afterDelay: 3];
+        return;
+    }
+    if( sekhmetUSBSchritt > 6) { [self debugUSBLog: @"end"]; NSLog( @"SekhVet USB test: DONE"); return; }
+    if( sekhmetUSBSchritt % 2 == 1)
+    {
+        [self debugUSBLog: [NSString stringWithFormat: @"before click %d on the volume (row %ld)", (sekhmetUSBSchritt + 1) / 2, (long)row]];
+        if( row >= 0) [tv selectRowIndexes: [NSIndexSet indexSetWithIndex: row] byExtendingSelection: NO];
+    }
+    else
+    {
+        [self debugUSBLog: [NSString stringWithFormat: @"after click %d, back to row 0", sekhmetUSBSchritt / 2]];
+        [tv selectRowIndexes: [NSIndexSet indexSetWithIndex: 0] byExtendingSelection: NO];
+    }
+    sekhmetUSBSchritt++;
+    [self performSelector: _cmd withObject: nil afterDelay: 5];
+}
+#endif
+
+#if SEKHVET_TESTHAKEN
 // SEKHVET_EJECT_TEST="<database folder on an external disk>" - open it, eject via SekhVet, then click the missing entry
 + (void) debugEjectFromEnvironment
 {

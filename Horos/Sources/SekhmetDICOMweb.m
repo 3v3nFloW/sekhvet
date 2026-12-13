@@ -6,6 +6,7 @@
 #import "SekhmetTesthaken.h" // SekhVet: Testhaken nur mit Build-Flag SEKHVET_TESTHAKEN=1
 #import "SekhmetDisplayPanel.h"
 #import "SekhmetAutoRegel.h"       // SekhVet Paket ED: rule of the automatic retrieve
+#import "SekhmetEinstellungen.h"   // SekhVet Paket GE: reload the nodes after a settings take-over
 #import "DicomDatabase.h"
 #import "BrowserController.h"
 #import "DicomStudy.h"
@@ -226,6 +227,7 @@ static NSString* sekhmetPathEscape( NSString *s)
     [w setTitle: NSLocalizedString( @"SekhVet — DICOMweb", nil)];
     [w setReleasedWhenClosed: NO];
     [w setMinSize: NSMakeSize( 980, 640)];
+    [w setDelegate: self];   // SekhVet Paket GC: windowWillClose: ends the patient view
 
     self = [super initWithWindow: w];
     if( self)
@@ -240,6 +242,8 @@ static NSString* sekhmetPathEscape( NSString *s)
         [self buildUI];
         [self loadNodes];
         [self restoreAutoSettings];                            // SekhVet Paket DN: node, filters, automatic refresh
+        // SekhVet Paket GE: clinic profile, import, practice folder or backup changed the nodes while SekhVet runs
+        [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(loadNodes) name: SekhmetSettingsTakenOverNotification object: nil];
         [w center];
     }
     return self;
@@ -247,6 +251,7 @@ static NSString* sekhmetPathEscape( NSString *s)
 
 - (void) dealloc
 {
+    [[NSNotificationCenter defaultCenter] removeObserver: self];   // SekhVet Paket GE
     [session invalidateAndCancel]; [session release]; [retrieveTask release]; [retrieveStamp release];
     [retrieveJob release]; [lastRetrieveError release];   // Paket BU
     [receivedData release]; [retrieveBoundary release]; [retrieveStudyUID release];
@@ -255,6 +260,7 @@ static NSString* sekhmetPathEscape( NSString *s)
     [results release]; [nodes release];
     [autoTimer invalidate]; [autoTimer release]; [autoRetrieved release];                           // SekhVet Paket DN
     [pickerWindow release]; [pickerItems release]; [pickerCounts release]; [pickerNode release];    // SekhVet Paket DN-2
+    [patientSaved release]; [patientID release];                                                    // SekhVet Paket GC
     [super dealloc];
 }
 
@@ -298,41 +304,65 @@ static NSString* sekhmetPathEscape( NSString *s)
     float W = [cv frame].size.width, H = [cv frame].size.height;
     float y = H - 36;
 
-    [cv addSubview: [self label: NSLocalizedString( @"Node:", nil) frame: NSMakeRect( 20, y + 2, 60, 20)]];
+    // SekhVet Paket GC: the rows in a fixed order -- where (node), who (patient) and what (modality, institution) with the
+    // green Search button at the end, when (period, dates), then the automatic refresh. Return in any field searches as well.
+    NSTextField *rowLabel = [self label: NSLocalizedString( @"Node:", nil) frame: NSMakeRect( 20, y + 2, 60, 20)];
+    [rowLabel setAutoresizingMask: NSViewMinYMargin];
+    [cv addSubview: rowLabel];
     nodePopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 80, y - 2, 260, 26) pullsDown: NO] autorelease];
     [nodePopup setAutoresizingMask: NSViewMinYMargin];
     [nodePopup setTarget: self]; [nodePopup setAction: @selector(nodeChanged:)];   // SekhVet Paket CS: results belong to one node
     [cv addSubview: nodePopup];
-    stowButton = [self button: NSLocalizedString( @"Send selected studies (STOW-RS)", nil) frame: NSMakeRect( 560, y - 4, 240, 30) action: @selector(stow:)];
+    // SekhVet Paket GC: only while one patient is shown -- back to the list as it was before
+    backButton = [self button: NSLocalizedString( @"◀ Back to the List", nil) frame: NSMakeRect( 350, y - 4, 180, 30) action: @selector(backToList:)];
+    [backButton setToolTip: NSLocalizedString( @"Show the list again with the fields and the period it had before the patient was queried. The automatic refresh goes on.", nil)];
+    [backButton setHidden: YES];
+    [cv addSubview: backButton];
+    stowButton = [self button: NSLocalizedString( @"Send selected studies (STOW-RS)", nil) frame: NSMakeRect( 720, y - 4, 240, 30) action: @selector(stow:)];
+    [stowButton setBezelColor: [NSColor systemOrangeColor]]; // SekhVet Paket GG: send = orange
     [cv addSubview: stowButton];
 
     y -= 34;
-    nameField = [self field: NSMakeRect( 20, y, 180, 22) placeholder: NSLocalizedString( @"Name (partial)", nil)];
-    idField = [self field: NSMakeRect( 210, y, 120, 22) placeholder: NSLocalizedString( @"Patient ID", nil)];
-    dateFromField = [self field: NSMakeRect( 340, y, 100, 22) placeholder: NSLocalizedString( @"from YYYYMMDD", nil)];
-    dateToField = [self field: NSMakeRect( 450, y, 100, 22) placeholder: NSLocalizedString( @"to YYYYMMDD", nil)];
-    modalityField = [self field: NSMakeRect( 560, y, 70, 22) placeholder: @"CT/MR/DX"];
+    rowLabel = [self label: NSLocalizedString( @"Patient:", nil) frame: NSMakeRect( 20, y + 2, 60, 20)];
+    [rowLabel setAutoresizingMask: NSViewMinYMargin];
+    [cv addSubview: rowLabel];
+    nameField = [self field: NSMakeRect( 80, y, 170, 22) placeholder: NSLocalizedString( @"Name (partial)", nil)];
+    idField = [self field: NSMakeRect( 258, y, 112, 22) placeholder: NSLocalizedString( @"Patient ID", nil)];
+    modalityField = [self field: NSMakeRect( 385, y, 70, 22) placeholder: @"CT/MR/DX"];
     // SekhVet Paket DN: institution (part of the name; several separated by ";"). Filtered here, not sent to the node --
     // QIDO-RS servers differ in whether they match InstitutionName at all, and case-sensitively.
-    institutionField = [self field: NSMakeRect( 640, y, 170, 22) placeholder: NSLocalizedString( @"Institution (partial; a; b)", nil)];
+    institutionField = [self field: NSMakeRect( 463, y, 192, 22) placeholder: NSLocalizedString( @"Institution (partial; a; b)", nil)];
     [institutionField setToolTip: NSLocalizedString( @"Show only studies whose institution name contains this text (upper/lower case and accents do not matter). Several names: separate them with \";\". The node is asked as usual; the filter is applied to its answer.", nil)];
-    searchButton = [self button: NSLocalizedString( @"Search", nil) frame: NSMakeRect( 820, y - 4, 100, 30) action: @selector(search:)];
-    [cv addSubview: nameField]; [cv addSubview: idField]; [cv addSubview: dateFromField]; [cv addSubview: dateToField]; [cv addSubview: modalityField]; [cv addSubview: institutionField]; [cv addSubview: searchButton];
+    clearButton = [self button: NSLocalizedString( @"Clear", nil) frame: NSMakeRect( 668, y - 4, 80, 30) action: @selector(clearFields:)];   // SekhVet Paket GC
+    [clearButton setToolTip: NSLocalizedString( @"Empty name, patient ID and modality and set the period to Today", nil)];
+    searchButton = [self button: NSLocalizedString( @"Search", nil) frame: NSMakeRect( 760, y - 4, 200, 30) action: @selector(search:)];
+    // SekhVet Paket GC: the one button that starts everything, bold. SekhVet Paket GG (08.12.): blue; green = Retrieve, orange = Send
+    [searchButton setBezelColor: [NSColor systemBlueColor]];
+    [searchButton setFont: [NSFont boldSystemFontOfSize: 13]];
+    [cv addSubview: nameField]; [cv addSubview: idField]; [cv addSubview: modalityField]; [cv addSubview: institutionField]; [cv addSubview: clearButton]; [cv addSubview: searchButton];
 
     // Paket R: Zeitraum ohne Datumseingabe -> fuellt von/bis und sucht sofort
+    // SekhVet Paket GC: period and dates in one row ("when"); they were split over two rows
     y -= 30;
-    [cv addSubview: [self label: NSLocalizedString( @"Period:", nil) frame: NSMakeRect( 20, y + 2, 70, 20)]];
-    periodPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 90, y - 2, 170, 26) pullsDown: NO] autorelease];
+    rowLabel = [self label: NSLocalizedString( @"Period:", nil) frame: NSMakeRect( 20, y + 2, 60, 20)];
+    [rowLabel setAutoresizingMask: NSViewMinYMargin];
+    [cv addSubview: rowLabel];
+    periodPopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( 80, y - 2, 170, 26) pullsDown: NO] autorelease];
     [periodPopup addItemsWithTitles: [NSArray arrayWithObjects: NSLocalizedString( @"Any date", nil), NSLocalizedString( @"Today", nil), NSLocalizedString( @"Yesterday", nil),
                                       NSLocalizedString( @"Last 2 days", nil), /* Paket CL */ NSLocalizedString( @"Last 3 days", nil), NSLocalizedString( @"Last 4 days", nil), NSLocalizedString( @"Last week", nil), NSLocalizedString( @"Last month", nil), nil]];
     [periodPopup setAutoresizingMask: NSViewMinYMargin];
     [periodPopup setTarget: self]; [periodPopup setAction: @selector(periodChanged:)];
     [cv addSubview: periodPopup];
+    dateFromField = [self field: NSMakeRect( 258, y, 100, 22) placeholder: NSLocalizedString( @"from YYYYMMDD", nil)];
+    NSTextField *dash = [self label: @"–" frame: NSMakeRect( 362, y + 2, 12, 20)];
+    [dash setAutoresizingMask: NSViewMinYMargin];
+    dateToField = [self field: NSMakeRect( 376, y, 100, 22) placeholder: NSLocalizedString( @"to YYYYMMDD", nil)];
+    [cv addSubview: dateFromField]; [cv addSubview: dash]; [cv addSubview: dateToField];
     [periodPopup selectItemAtIndex: 1];          // Paket AP: Vorgabe "Today"
     [self applyPeriodAndSearch: NO];             // fuellt von/bis, sucht aber noch nicht
 
     // Paket AO: Legende zur Kugel
-    float lx = 480;
+    float lx = 500;
     lx = [self legendIn: cv x: lx y: y percentage: 1.0 text: NSLocalizedString( @"here", nil)];
     lx = [self legendIn: cv x: lx y: y percentage: 0.4 text: NSLocalizedString( @"partly here", nil)];
     [self legendIn: cv x: lx y: y percentage: 0.0 text: NSLocalizedString( @"not here", nil)];
@@ -416,6 +446,11 @@ static NSString* sekhmetPathEscape( NSString *s)
     [resultTable setIndentationPerLevel: 14];
     [resultTable setAutoresizesOutlineColumn: NO];
     [resultTable setDoubleAction: @selector(retrieve:)]; [resultTable setTarget: self];
+    // SekhVet Paket GC: right-click on a result -- all studies of this patient, retrieve, copy the patient ID
+    NSMenu *resultMenu = [[[NSMenu alloc] initWithTitle: @"Results"] autorelease];
+    [resultMenu setAutoenablesItems: NO];
+    [resultMenu setDelegate: self];
+    [resultTable setMenu: resultMenu];
     [sv setDocumentView: resultTable]; [sv setHasVerticalScroller: YES]; [sv setBorderType: NSBezelBorder];
     [cv addSubview: sv];
 
@@ -438,6 +473,7 @@ static NSString* sekhmetPathEscape( NSString *s)
     y = tableBottom - 34 - 24;
     retrieveButton =[self button: NSLocalizedString( @"Retrieve (WADO-RS)", nil) frame: NSMakeRect( 20, y - 2, 180, 30) action: @selector(retrieve:)];
     [retrieveButton setAutoresizingMask: NSViewMaxYMargin];
+    [retrieveButton setBezelColor: [NSColor systemGreenColor]]; // SekhVet Paket GG: fetch = green
     [cv addSubview: retrieveButton];
     // SekhVet Paket CS: a running retrieve (and everything still queued) can be stopped
     stopButton = [self button: NSLocalizedString( @"Stop", nil) frame: NSMakeRect( 204, y - 2, 70, 30) action: @selector(stopRetrieve:)];
@@ -491,13 +527,17 @@ static NSString* sekhmetPathEscape( NSString *s)
 
 - (void) loadNodes
 {
+    // SekhVet Paket GE: a take-over can put entries in front (clinic profile) -- keep the selected node, not its index
+    NSInteger sel = [nodePopup indexOfSelectedItem];
+    NSString *selAccount = ( sel >= 0 && sel < (NSInteger) nodes.count) ? [SekhmetDICOMweb accountForNode: [nodes objectAtIndex: sel]] : nil;
     [nodes removeAllObjects];
     for( NSDictionary *n in [[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetDICOMwebNodesKey])
         [nodes addObject: [[n mutableCopy] autorelease]];
     [nodeTable reloadData];
-    NSInteger sel = [nodePopup indexOfSelectedItem];
     [nodePopup removeAllItems];
     for( NSDictionary *n in nodes) [nodePopup addItemWithTitle: [n objectForKey: @"name"]];
+    for( NSUInteger i = 0; selAccount && i < nodes.count; i++)
+        if( [[SekhmetDICOMweb accountForNode: [nodes objectAtIndex: i]] isEqualToString: selAccount]) { sel = i; break; }
     if( sel >= 0 && sel < (NSInteger) nodes.count) [nodePopup selectItemAtIndex: sel];
     [self dropResultsIfNodeChanged];   // SekhVet Paket CS: the same index may now be another node
     [self updateInstitutionFilterButton];   // SekhVet Paket DN: the list may have been edited
@@ -984,6 +1024,14 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
 {
     NSDictionary *node = [[[self currentNode] copy] autorelease];   // SekhVet Paket CS: snapshot -- the results are bound to this node
     if( node == nil) { [self setStatus: NSLocalizedString( @"No node", nil)]; return; }
+    // SekhVet Paket GC: a search typed by hand for someone else ends the patient view; the worklist fields are dropped then
+    if( automatic == NO && patientSaved && [[self patientFieldValue] isEqualToString: patientID] == NO)
+    {
+        [patientSaved release]; patientSaved = nil;
+        [patientID release]; patientID = nil;
+        [self updatePatientView];
+    }
+
     if( [self mayUseNode: node] == NO) return;                      // SekhVet Paket CS: plain http to a public host, asked once
 
     // SekhVet Paket DN: institution filters -- the field (kept over a restart) and the list stored with the node
@@ -1037,9 +1085,12 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
     [progress setHidden: NO]; [progress startAnimation: nil];
     [searchButton setEnabled: NO];
 
+    int generation = ++searchGeneration;   // SekhVet Paket GC: only the newest search may fill the list
     NSURLSessionDataTask *task = [[self session] dataTaskWithRequest: req completionHandler: ^(NSData *data, NSURLResponse *response, NSError *error) {
+        // SekhVet Paket GC: an older search answering late (a refresh still running when "Query Patient" started) is dropped
         [progress stopAnimation: nil]; [progress setHidden: YES];
         [searchButton setEnabled: YES];
+        if( generation != searchGeneration) { NSLog( @"SekhVet DICOMweb: answer of an older search dropped"); return; }
         @try   // SekhVet Paket CS: an exception in a session callback would terminate the app
         {
             NSInteger code = [response isKindOfClass: [NSHTTPURLResponse class]] ? [(NSHTTPURLResponse*) response statusCode] : 0;
@@ -1102,6 +1153,13 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
             // SekhVet Paket DN: say how many the institution filters hid; an automatic refresh also says when and how many are new
             NSString *hiddenText = hiddenByInstitution ? [NSString stringWithFormat: NSLocalizedString( @" (%d hidden by the institution filter)", nil), hiddenByInstitution] : @"";
             NSString *autoText = @"";
+            if( patientSaved && automatic == NO)   // SekhVet Paket GC: say whose list this is, and warn when one ID carries several names
+            {
+                autoText = [NSString stringWithFormat: NSLocalizedString( @"Patient %@: ", nil), patientID];
+                int names = [SekhmetDICOMweb distinctPatientNames: results];
+                if( names > 1) hiddenText = [hiddenText stringByAppendingFormat: NSLocalizedString( @" — careful: %d different patient names under this ID (another practice?)", nil), names];
+                if( [[autoPopup selectedItem] tag] > 0) hiddenText = [hiddenText stringByAppendingString: NSLocalizedString( @" — auto-refresh paused", nil)];
+            }
             if( automatic)
             {
                 NSDateFormatter *f = [[[NSDateFormatter alloc] init] autorelease];
@@ -1134,7 +1192,8 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
             // (nach ThalesMMS/horos e948e313, dort mit Paging)
             NSUInteger answered = [json isKindOfClass: [NSArray class]] ? [json count] : 0;
             NSString *warning = [[(NSHTTPURLResponse*) response allHeaderFields] objectForKey: @"Warning"];
-            if( answered >= SekhmetQidoStudyLimit || [warning rangeOfString: @"299"].location != NSNotFound)
+            // SekhVet Paket GC: without a Warning header [nil rangeOfString:] gave location 0, not NSNotFound -- every list said "may have more"
+            if( answered >= SekhmetQidoStudyLimit || (warning && [warning rangeOfString: @"299"].location != NSNotFound))
                 [self setStatus: [NSString stringWithFormat: @"%@%@%@", autoText, [NSString stringWithFormat: NSLocalizedString( @"%d studies — the node may have more: narrow the search (name, ID, date)", nil), (int) results.count], hiddenText]];
             else
                 [self setStatus: [NSString stringWithFormat: @"%@%@%@", autoText, [NSString stringWithFormat: NSLocalizedString( @"%d studies", nil), (int) results.count], hiddenText]];
@@ -1148,6 +1207,164 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
         }
     }];
     [task resume];
+}
+
+#pragma mark - Ein Patient (SekhVet Paket GC)
+
+// Wunsch 07.12.2026: wie Horos' "Query Selected Patient from Q&R Window" -- alle Studien einer Patienten-ID am Knoten,
+// ueber alle Daten, zum Holen. Die Felder der Arbeitsliste (meist "Today" mit Auto-Refresh) werden gemerkt und mit
+// "Back to the List" wiederhergestellt; solange ein Patient gezeigt wird, pausiert der Auto-Refresh.
+// Die Institutionsfilter bleiben an: Vet-Patienten-IDs sind Praxisnummern und kollidieren auf gemeinsamen Knoten.
+
+- (BOOL) showsPatient
+{
+    return patientSaved != nil;
+}
+
+// the field that identifies the shown patient: the ID, or the name when the patient was queried by name
+- (NSString*) patientFieldValue
+{
+    NSCharacterSet *ws = [NSCharacterSet whitespaceCharacterSet];
+    NSString *pid = [[idField stringValue] stringByTrimmingCharactersInSet: ws];
+    return pid.length ? pid : [[nameField stringValue] stringByTrimmingCharactersInSet: ws];
+}
+
+- (void) updatePatientView
+{
+    BOOL on = (patientSaved != nil);
+    [backButton setHidden: on == NO];
+    [[self window] setTitle: on ? [NSString stringWithFormat: NSLocalizedString( @"SekhVet — DICOMweb — Patient %@", nil), patientID]
+                                : NSLocalizedString( @"SekhVet — DICOMweb", nil)];
+}
+
+// number of different patient names in the list -- "BELLO^TEST" and "Bello Test" count as one
++ (int) distinctPatientNames:(NSArray*) list
+{
+    NSMutableSet *names = [NSMutableSet set];
+    for( NSDictionary *r in list)
+    {
+        NSString *n = [[[r objectForKey: @"Name"] ?: @"" stringByReplacingOccurrencesOfString: @"^" withString: @" "] uppercaseString];
+        n = [[[n componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceCharacterSet]] filteredArrayUsingPredicate: [NSPredicate predicateWithFormat: @"length > 0"]] componentsJoinedByString: @" "];
+        if( n.length) [names addObject: n];
+    }
+    return (int) names.count;
+}
+
+- (void) queryPatientID:(NSString*) pid name:(NSString*) name
+{
+    [self showWindow: self];
+    [[self window] makeKeyAndOrderFront: self];
+    NSCharacterSet *ws = [NSCharacterSet whitespaceAndNewlineCharacterSet];
+    pid = [[pid isKindOfClass: [NSString class]] ? pid : @"" stringByTrimmingCharactersInSet: ws];
+    name = [[name isKindOfClass: [NSString class]] ? name : @"" stringByTrimmingCharactersInSet: ws];
+    // without both, the query would carry no patient at all and return every study of the node
+    if( pid.length == 0 && name.length == 0)
+    {
+        [self setStatus: NSLocalizedString( @"The selected study has neither a patient ID nor a name — nothing searched", nil)];
+        return;
+    }
+    if( patientSaved == nil)   // coming from the worklist: keep its fields (a second patient keeps the first worklist)
+    {
+        patientSaved = [[NSDictionary alloc] initWithObjectsAndKeys:
+                        [nameField stringValue], @"name", [idField stringValue], @"id", [modalityField stringValue], @"modality",
+                        [dateFromField stringValue], @"from", [dateToField stringValue], @"to",
+                        [NSNumber numberWithInteger: [periodPopup indexOfSelectedItem]], @"period", nil];
+    }
+    [patientID release]; patientID = [(pid.length ? pid : name) retain];
+    [nameField setStringValue: pid.length ? @"" : name];   // no ID: by name ("contains", as typed in the field)
+    [idField setStringValue: pid];
+    [modalityField setStringValue: @""];
+    [periodPopup selectItemAtIndex: 0];                      // "Any date"
+    [dateFromField setStringValue: @""]; [dateToField setStringValue: @""];
+    [self updatePatientView];
+    NSLog( @"SekhVet DICOMweb: query patient %@ (%@)", SEKHVET_LOG_PATIENT( patientID), pid.length ? @"ID" : @"name");
+    [self searchAutomatically: NO];
+}
+
+- (void) restoreWorklistFields
+{
+    if( patientSaved == nil) return;
+    NSDictionary *saved = [[patientSaved retain] autorelease];
+    [patientSaved release]; patientSaved = nil;
+    [patientID release]; patientID = nil;
+    [nameField setStringValue: [saved objectForKey: @"name"]];
+    [idField setStringValue: [saved objectForKey: @"id"]];
+    [modalityField setStringValue: [saved objectForKey: @"modality"]];
+    NSInteger period = [[saved objectForKey: @"period"] integerValue];
+    [periodPopup selectItemAtIndex: period];
+    if( period > 0) [self applyPeriodAndSearch: NO];   // "Today" is today again, also after midnight
+    else { [dateFromField setStringValue: [saved objectForKey: @"from"]]; [dateToField setStringValue: [saved objectForKey: @"to"]]; }
+    [self updatePatientView];
+}
+
+- (IBAction) backToList:(id) sender
+{
+    if( patientSaved == nil) return;
+    [self restoreWorklistFields];
+    [self searchAutomatically: NO];
+}
+
+- (IBAction) clearFields:(id) sender
+{
+    if( patientSaved) { [patientSaved release]; patientSaved = nil; [patientID release]; patientID = nil; [self updatePatientView]; }
+    [nameField setStringValue: @""]; [idField setStringValue: @""]; [modalityField setStringValue: @""];
+    [periodPopup selectItemAtIndex: 1];
+    [self applyPeriodAndSearch: NO];
+    [[self window] makeFirstResponder: nameField];
+}
+
+- (void) windowWillClose:(NSNotification*) n
+{
+    if( [n object] != [self window] || patientSaved == nil) return;
+    // closed while a patient is shown: the window stays alive for the automatic refresh, which goes on with the worklist
+    [self restoreWorklistFields];
+    ++searchGeneration;
+    [results removeAllObjects];
+    [resultTable reloadData];
+    [self setStatus: @""];
+}
+
+// the study row of a row (a series row gives its study)
+- (NSDictionary*) studyForRow:(NSInteger) row
+{
+    id item = row >= 0 ? [resultTable itemAtRow: row] : nil;
+    if( item && [item objectForKey: @"seriesUID"]) item = [resultTable parentForItem: item];
+    return [item isKindOfClass: [NSDictionary class]] ? item : nil;
+}
+
+- (void) updateResultMenu:(NSMenu*) menu
+{
+    [menu removeAllItems];
+    NSInteger row = [resultTable clickedRow];
+    if( row < 0) row = [resultTable selectedRow];   // menu opened without a click on a row: the selected one
+    // like the Finder: a right-click outside the selection selects the clicked row, so "Retrieve" means that row
+    if( row >= 0 && [[resultTable selectedRowIndexes] containsIndex: row] == NO)
+        [resultTable selectRowIndexes: [NSIndexSet indexSetWithIndex: row] byExtendingSelection: NO];
+    NSDictionary *study = [self studyForRow: row];
+    NSString *pid = [study objectForKey: @"ID"], *name = [study objectForKey: @"Name"];
+    NSMenuItem *mi = [menu addItemWithTitle: NSLocalizedString( @"All Studies of This Patient", nil) action: @selector(queryPatientOfClickedRow:) keyEquivalent: @""];
+    [mi setTarget: self]; [mi setRepresentedObject: study];
+    [mi setEnabled: study && (pid.length || name.length)];
+    if( pid.length) [mi setToolTip: [NSString stringWithFormat: NSLocalizedString( @"Search every study with patient ID %@ on this node, any date", nil), pid]];
+    mi = [menu addItemWithTitle: NSLocalizedString( @"Retrieve (WADO-RS)", nil) action: @selector(retrieve:) keyEquivalent: @""];
+    [mi setTarget: self]; [mi setEnabled: [[resultTable selectedRowIndexes] count] > 0];
+    [menu addItem: [NSMenuItem separatorItem]];
+    mi = [menu addItemWithTitle: NSLocalizedString( @"Copy Patient ID", nil) action: @selector(copyPatientID:) keyEquivalent: @""];
+    [mi setTarget: self]; [mi setRepresentedObject: pid]; [mi setEnabled: pid.length > 0];
+}
+
+- (IBAction) queryPatientOfClickedRow:(id) sender
+{
+    NSDictionary *study = [sender representedObject];
+    if( study) [self queryPatientID: [study objectForKey: @"ID"] name: [study objectForKey: @"Name"]];
+}
+
+- (IBAction) copyPatientID:(id) sender
+{
+    NSString *pid = [sender representedObject];
+    if( pid.length == 0) return;
+    [[NSPasteboard generalPasteboard] clearContents];
+    [[NSPasteboard generalPasteboard] setString: pid forType: NSPasteboardTypeString];
 }
 
 #pragma mark - Automatische Aktualisierung (SekhVet Paket DN)
@@ -1215,6 +1432,13 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
 - (void) autoTimerFired:(NSTimer*) t
 {
     if( [[autoPopup selectedItem] tag] <= 0) return;
+    // SekhVet Paket GC: one patient is shown -- the refresh would either wipe that list or, with automatic retrieve,
+    // pull the whole history of the patient. It waits until "Back to the List" (or the window is closed).
+    BOOL pause = (patientSaved != nil);
+#if SEKHVET_TESTHAKEN
+    if( sekhvetTesthaken( "SEKHVET_GC_GEGENPROBE")) pause = NO;   // knockout for the e2e test: the pause must be what keeps the list
+#endif
+    if( pause) { NSLog( @"SekhVet DICOMweb: auto-refresh skipped, patient %@ is shown", SEKHVET_LOG_PATIENT( patientID)); return; }
     if( [searchButton isEnabled] == NO) return;               // a search is still running
     if( [[self window] attachedSheet]) return;
     if( [periodPopup indexOfSelectedItem] > 0) [self applyPeriodAndSearch: NO];   // "Today" moves on at midnight
@@ -2373,6 +2597,7 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
 
 - (void) menuNeedsUpdate:(NSMenu*) menu
 {
+    if( menu == [resultTable menu]) { [self updateResultMenu: menu]; return; }   // SekhVet Paket GC
     [menu removeAllItems];
     NSArray *list = [[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetDICOMwebNodesKey];
     for( NSUInteger i = 0; i < list.count; i++)
@@ -2737,6 +2962,85 @@ static const int SekhmetPickerPage = 500, SekhmetPickerMaxPages = 40;   // hoech
               [[r objectForKey: @"localTip"] stringByReplacingOccurrencesOfString: @"\n" withString: @" / "]);
     }
     [self performSelector: @selector(debugAutoLog) withObject: nil afterDelay: 20 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
+// SekhVet Paket GC: worklist "Today" with auto-refresh every minute, then "Query Patient", an auto tick, "Back to the List",
+// the context menu of a row and the guard for a study without ID and name. Every step writes one line "Patient-Test: ...".
+- (void) debugPatientFromEnvironment
+{
+    const char *env = sekhvetTesthaken( "SEKHVET_DICOMWEB_PATIENT_TEST");
+    if( env == NULL) return;
+    [nodes addObject: [NSMutableDictionary dictionaryWithObjectsAndKeys: @"Patient test", @"name", [NSString stringWithUTF8String: env], @"url", @"", @"user", nil]];
+    [nodePopup addItemWithTitle: @"Patient test"];
+    [nodePopup selectItemAtIndex: nodes.count - 1];
+    [institutionFilterButton setState: NSControlStateValueOff];
+    [institutionField setStringValue: @""];
+    [nameField setStringValue: @""]; [idField setStringValue: @""]; [modalityField setStringValue: @""];
+    [periodPopup selectItemAtIndex: 1];
+    [self applyPeriodAndSearch: NO];
+    [autoPopup selectItemWithTag: 1];
+    [autoRetrieveButton setState: NSControlStateValueOff];
+    [self setupAutoTimer: NO];   // not autoChanged: that would store the settings
+    [self showWindow: nil];
+    [self search: nil];
+    NSLog( @"SekhVet Patient-Test: Knoten %s, Arbeitsliste Today, Auto-Refresh 1 min", env);
+    [self performSelector: @selector(debugPatientStep:) withObject: @1 afterDelay: 8 inModes: [NSArray arrayWithObject: NSRunLoopCommonModes]];
+}
+
+- (NSString*) debugPatientFields
+{
+    return [NSString stringWithFormat: @"Modus %d | Name '%@' ID '%@' Zeitraum %ld von '%@' bis '%@' | Treffer %d Namen %d | Zurueck sichtbar %d | Titel '%@' | Status '%@'",
+            patientSaved != nil, [nameField stringValue], [idField stringValue], (long) [periodPopup indexOfSelectedItem],
+            [dateFromField stringValue], [dateToField stringValue], (int) results.count, [SekhmetDICOMweb distinctPatientNames: results],
+            [backButton isHidden] == NO, [[self window] title], [statusField stringValue]];
+}
+
+- (void) debugPatientStep:(NSNumber*) step
+{
+    const char *pidc = sekhvetTesthaken( "SEKHVET_DICOMWEB_PATIENT_TEST_ID");
+    NSString *pid = pidc ? [NSString stringWithUTF8String: pidc] : @"";
+    NSArray *modes = [NSArray arrayWithObject: NSRunLoopCommonModes];
+    int next = [step intValue] + 1;
+    switch( [step intValue])
+    {
+        case 1:
+            NSLog( @"SekhVet Patient-Test: 1 Arbeitsliste | %@", [self debugPatientFields]);
+            [self queryPatientID: pid name: @"ignored"];
+            break;
+        case 2:
+        {
+            NSLog( @"SekhVet Patient-Test: 2 Patient | %@", [self debugPatientFields]);
+            NSMutableArray *dates = [NSMutableArray array];
+            for( NSDictionary *r in results) [dates addObject: [NSString stringWithFormat: @"%@/%@", [r objectForKey: @"ID"], [r objectForKey: @"Date"]]];
+            NSLog( @"SekhVet Patient-Test: 2 Studien %@", [dates componentsJoinedByString: @" "]);
+            [self autoTimerFired: nil];   // what the minute timer does
+            NSLog( @"SekhVet Patient-Test: 3 Auto-Tick | Suche laeuft %d", [searchButton isEnabled] == NO);
+            next = 4;
+            break;
+        }
+        case 4:
+            NSLog( @"SekhVet Patient-Test: 4 nach Auto-Tick | %@", [self debugPatientFields]);
+            [self backToList: nil];
+            break;
+        case 5:
+        {
+            NSLog( @"SekhVet Patient-Test: 5 Zurueck | %@", [self debugPatientFields]);
+            // context menu of the first row, as a right-click would build it
+            NSMenu *m = [resultTable menu];
+            if( results.count) [resultTable selectRowIndexes: [NSIndexSet indexSetWithIndex: 0] byExtendingSelection: NO];
+            [self updateResultMenu: m];
+            NSMutableArray *items = [NSMutableArray array];
+            for( NSMenuItem *mi in [m itemArray]) if( [mi isSeparatorItem] == NO) [items addObject: [NSString stringWithFormat: @"%@=%d", [mi title], [mi isEnabled]]];
+            NSLog( @"SekhVet Patient-Test: 6 Kontextmenue %@", [items componentsJoinedByString: @", "]);
+            break;
+        }
+        case 6:
+            [self queryPatientID: @"" name: @"  "];
+            NSLog( @"SekhVet Patient-Test: 7 ohne ID und Name | %@", [self debugPatientFields]);
+            NSLog( @"SekhVet Patient-Test: fertig");
+            return;
+    }
+    [self performSelector: @selector(debugPatientStep:) withObject: [NSNumber numberWithInt: next] afterDelay: 8 inModes: modes];
 }
 #endif // SEKHVET_TESTHAKEN
 

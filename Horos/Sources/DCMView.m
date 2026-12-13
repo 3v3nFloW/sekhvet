@@ -84,6 +84,7 @@
 #import "DicomDatabase.h"
 #import "NSFileManager+N2.h"
 #import <QuartzCore/QuartzCore.h>
+#import "SekhmetScreenshot.h" // SekhVet Paket FV
 
 // kvImageHighQualityResampling
 #define QUALITY kvImageNoFlags
@@ -3306,7 +3307,9 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
         NSUInteger modifiers = [event modifierFlags];
         BOOL update = NO;
         
-        if ((modifiers & (NSCommandKeyMask | NSShiftKeyMask)) == (NSCommandKeyMask | NSShiftKeyMask))
+        // SekhVet Paket FV: Cmd+Shift blendete die Messwerte aus -- jedes macOS-Screenshot-Kuerzel (Shift-Cmd-3/4/5) beginnt damit,
+        // die Zahlen fehlten im Bild. Jetzt nur noch, wenn in Vet Tools > Display eingeschaltet.
+        if ((modifiers & (NSCommandKeyMask | NSShiftKeyMask)) == (NSCommandKeyMask | NSShiftKeyMask) && [SekhmetScreenshot cmdShiftBlendetAus])
         {
             if (suppress_labels == NO) update = YES;
             suppress_labels = YES;
@@ -3384,6 +3387,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     if ([self eventToPlugins:event]) return;
     
     mouseDragging = NO;
+    [self sekhmetTextMouseUp]; // SekhVet Paket FR: a new text opens its entry field right away
         
     // get rid of timer
     [self deleteMouseDownTimer];
@@ -4680,7 +4684,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                             NSArray *winList = [[NSApplication sharedApplication] windows];
                             BOOL	found = NO;
                             
-                            if( [self is2DViewer])
+                            if( [self is2DViewer] && !(clickCount > 1 && [self sekhmetTextDoubleClickOnROI: roi])) // SekhVet Paket FR: a text is edited on the image
                             {
                                 for( int i = 0; i < [winList count]; i++)
                                 {
@@ -4874,6 +4878,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                                                           nil];
                                 
                                 [[NSNotificationCenter defaultCenter] postNotificationName: OsirixAddROINotification object: self userInfo:userInfo];
+                                if( tool == tText) [self sekhmetTextNewROIFromClick: aNewROI]; // SekhVet Paket FR
                             }
                         }
                     }
@@ -4923,6 +4928,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
 
 - (void)scrollWheel:(NSEvent *)theEvent
 {
+    if( [DCMView sekhmetTextIsEditing]) [DCMView sekhmetTextEndEditing]; // SekhVet Paket FR: the wheel keeps the typed text, the field closes
     if( [SekhmetNorberg handleScrollWheel: theEvent inView: self]) return; // SekhVet Paket Y: Mausrad ueber dem Femurkopfkreis = Radius
     if( [self sekhmetLupeRad: theEvent]) return; // SekhVet Paket CC: Rad bei sichtbarer Lupe = Lupenzoom
     float reverseScrollWheel;
@@ -7096,7 +7102,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
             if( [[self windowController] registeredViewer] == [otherView windowController] || [[otherView windowController] registeredViewer] == [self windowController])
                 registeredViewer = YES;
             
-            if( same3DReferenceWorld || registeredViewer || [[NSUserDefaults standardUserDefaults] boolForKey:@"SAMESTUDY"] == NO || syncSeriesIndex != -1)  // We received a message from the keyWindow -> display the slice cut to our window!
+            if( same3DReferenceWorld || registeredViewer || [[NSUserDefaults standardUserDefaults] boolForKey:@"SAMESTUDY"] == NO || syncSeriesIndex != -1 || [self sekhmetSyncVersatzGekoppeltMit: otherView])  // We received a message from the keyWindow -> display the slice cut to our window! (SekhVet Paket EZ: mit Versatz gekoppelt auch bei anderem Frame of Reference)
             {
                 if( same3DReferenceWorld || registeredViewer)
                 {
@@ -7196,6 +7202,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                                 {
                                     float centerPix[ 3];
                                     [oPix convertPixX: oPix.pwidth/2 pixY: oPix.pheight/2 toDICOMCoords: centerPix];
+                                    [self sekhmetSyncVersatzPunkt: centerPix von: otherView]; // SekhVet Paket EZ: Option-Klick auf Sync — Ziel um den gemerkten Versatz (mm) verschoben
                                     
                                     float oPixOrientation[9]; [oPix orientation:oPixOrientation];
                                     index = [self findPlaneForPoint: centerPix preferParallelTo:oPixOrientation localPoint: nil distanceWithPlane: &smallestdiff];
@@ -7203,6 +7210,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                                 else
                                 {
                                     //									firstSliceLocation = [[[dcmFilesList objectAtIndex: 0] valueForKey:@"sliceLocation"] floatValue];
+                                    [self sekhmetSyncVersatzOrt: &loc von: otherView]; // SekhVet Paket EZ: dasselbe ueber sliceLocation, solange noch nicht alles geladen ist
                                     
                                     for( i = 0; i < [dcmFilesList count]; i++)
                                     {
@@ -7492,11 +7500,13 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
 
 + (void)setSyncro:(short) s
 {
+    [DCMView sekhmetSyncVersatzAus]; // SekhVet Paket EZ: jedes Umschalten (Knopf, Hanging Protocol) beendet den Versatz; der Option-Klick merkt danach neu
     syncro = s;
     [[NSNotificationCenter defaultCenter] postNotificationName: OsirixSyncSeriesNotification object:nil userInfo: nil];
 }
 - (void)setSyncro:(short) s
 {
+    [DCMView sekhmetSyncVersatzAus]; // SekhVet Paket EZ
     syncro = s;
     [[NSNotificationCenter defaultCenter] postNotificationName: OsirixSyncSeriesNotification object:nil userInfo: nil];
 }

@@ -189,6 +189,14 @@ getTransferSyntax(T_ASC_Association * assoc,
         case EXS_JPEG2000LosslessOnly:
         case EXS_JPEG2000:
         case EXS_MPEG2MainProfileAtMainLevel:
+        case EXS_MPEG2MainProfileAtHighLevel:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_1:     /* SekhVet */
+        case EXS_MPEG4BDcompatibleHighProfileLevel4_1:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_2_For2DVideo:     /* SekhVet */
+        case EXS_MPEG4HighProfileLevel4_2_For3DVideo:     /* SekhVet */
+        case EXS_MPEG4StereoHighProfileLevel4_2:     /* SekhVet */
+        case EXS_HEVCMainProfileLevel5_1:     /* SekhVet */
+        case EXS_HEVCMain10ProfileLevel5_1:     /* SekhVet */
         case EXS_JPEG2000MulticomponentLosslessOnly:
         case EXS_JPEG2000Multicomponent:        	
 #ifdef WITH_ZLIB

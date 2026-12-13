@@ -67,6 +67,82 @@ int main( void)
         z = [E zusammenfassungVon: @{ @"FONTSIZE": @12, @"ROIThickness": @2} nach: @{ @"FONTSIZE": @14} gruppe: @"display"];
         check( @"einfache Werte gezaehlt", [z isEqualToString: @"2 settings change"], z);
         check( @"Vorgabe-Versionen fuer alle Gruppen", [[E vorgabeVersionen] count] == [[E gruppen] count], [E vorgabeVersionen]);
+
+        // ---------------- SekhVet Paket GE: clinic profile ----------------
+        printf( "[GE Gruppe Praxen]\n");
+        check( @"Praxen -> reports", [[E gruppeFuerSchluessel: @"SekhmetReportSendPractices"] isEqualToString: @"reports"], nil);
+        check( @"Versand-Einstellungen -> reports", [[E gruppeFuerSchluessel: @"SekhmetReportSendSettings"] isEqualToString: @"reports"], nil);
+        for( NSString *k in @[ @"SekhmetClinicRevision", @"SekhmetClinicManaged", @"SekhmetReportSendLearned", @"httpXMLRPCServer", @"httpWebServer", @"bonjourSharing"])
+            check( [NSString stringWithFormat: @"%@ reist nie mit", k], [E gruppeFuerSchluessel: k] == nil, nil);
+        NSDictionary *mitBasis = @{ @"SekhmetReportSendSettings": @{ @"baseFolder": @"/Volumes/x/Reports", @"mailApp": @"com.apple.mail"}, @"SekhmetReportSendPractices": @[ @{ @"name": @"P1", @"email": @"a@b.c"}]};
+        NSDictionary *ex = [E gruppenAus: mitBasis gruppen: @[ @"reports"]];
+        check( @"Export: baseFolder bleibt auf dem Rechner", ex[ @"reports"][ @"SekhmetReportSendSettings"][ @"baseFolder"] == nil && [ex[ @"reports"][ @"SekhmetReportSendSettings"][ @"mailApp"] isEqual: @"com.apple.mail"], ex);
+        NSDictionary *nachImport = [E domain: mitBasis nachUebernahmeVon: @{ @"reports": @{ @"SekhmetReportSendSettings": @{ @"baseFolder": @"/fremd", @"mailApp": @""}}} gruppen: @[ @"reports"]];
+        check( @"Import: eigener baseFolder bleibt, fremder kommt nicht", [nachImport[ @"SekhmetReportSendSettings"][ @"baseFolder"] isEqual: @"/Volumes/x/Reports"] && [nachImport[ @"SekhmetReportSendSettings"][ @"mailApp"] isEqual: @""], nachImport);
+
+        printf( "[GE verwaltete Eintraege]\n");
+        NSArray *eigen = @[ @{ @"Description": @"PACS Main", @"Address": @"10.20.0.10"}, @{ @"Description": @"My Horos", @"Address": @"10.0.0.5"},
+                            @{ @"Description": @"Old clinic", @"Address": @"10.0.0.9"}, @{ @"Address": @"ohne Namen"}];
+        NSArray *klinik = @[ @{ @"Description": @"PACS Main", @"Address": @"10.20.0.11"}, @{ @"Description": @"Orthanc Main", @"Address": @"10.20.0.12", @"password": @"x"}];
+        NSArray *l = [E liste: eigen mitKlinik: klinik vorherVerwaltet: @[ @"PACS Main", @"Old clinic"]];
+        NSArray *namen = [l valueForKey: @"Description"];
+        check( @"Klinik ersetzt gleichnamigen Knoten (neue Adresse)", [l[ 0][ @"Address"] isEqual: @"10.20.0.11"], l);
+        check( @"neuer Klinik-Knoten dazu, ohne Passwort", [namen containsObject: @"Orthanc Main"] && l[ 1][ @"password"] == nil, l);
+        check( @"eigener Knoten bleibt", [namen containsObject: @"My Horos"], namen);
+        check( @"frueher verwalteter, jetzt fehlender Knoten weg", [namen containsObject: @"Old clinic"] == NO, namen);
+        check( @"Eintrag ohne Namen bleibt", l.count == 4 && [[l lastObject][ @"Address"] isEqual: @"ohne Namen"], l);
+        l = [E liste: eigen mitKlinik: klinik vorherVerwaltet: nil];
+        check( @"nie verwaltet: gleichnamig ersetzt, Rest bleibt", l.count == 5 && [[l valueForKey: @"Description"] containsObject: @"Old clinic"], l);
+
+        NSDictionary *vorDomain = @{ @"SERVERS": eigen, @"SekhmetDICOMwebSelectedNode": @"http://x|u", @"SekhmetDICOMwebInstitutionFilter": @YES,
+                                     @"SekhmetOpeningProtocols": @[ @{ @"name": @"eigen"}], @"STORESCP": @YES, @"AETITLE": @"WS01",
+                                     @"SekhmetReportSendSettings": @{ @"baseFolder": @"/lokal", @"mailApp": @"x"},
+                                     @"SekhmetReportSendPractices": @[ @{ @"name": @"Own practice"}, @{ @"name": @"Practice A", @"email": @"alt@a.ch"}]};
+        NSDictionary *profilWerte = @{ @"network": @{ @"SERVERS": klinik, @"SekhmetDICOMwebNodes": @[ @{ @"name": @"Orthanc Main web", @"url": @"http://10.20.0.12:8042/dicom-web"}]},
+                                       @"opening": @{ @"SekhmetOpeningProtocols": @[ @{ @"name": @"Klinik CT"}]},
+                                       @"reports": @{ @"SekhmetReportSendPractices": @[ @{ @"name": @"Practice A", @"email": @"neu@a.ch"}], @"SekhmetReportSendSettings": @{ @"mailApp": @"com.apple.mail", @"baseFolder": @"/fremd"}}};
+        NSDictionary *nv = nil;
+        NSDictionary *nach = [E domain: vorDomain nachKlinikProfil: profilWerte verwaltet: nil neuVerwaltet: &nv];
+        check( @"Profil: SERVERS verwaltet (2 Klinik + 2 eigene + 1 ohne Namen)", [nach[ @"SERVERS"] count] == 5 && [nach[ @"SERVERS"][ 0][ @"Address"] isEqual: @"10.20.0.11"], nach[ @"SERVERS"]);
+        check( @"Profil: DICOMweb-Knoten da", [nach[ @"SekhmetDICOMwebNodes"] count] == 1, nach[ @"SekhmetDICOMwebNodes"]);
+        check( @"Profil: Auswahl/Filter unberuehrt", [nach[ @"SekhmetDICOMwebSelectedNode"] isEqual: @"http://x|u"] && [nach[ @"SekhmetDICOMwebInstitutionFilter"] isEqual: @YES], nach);
+        check( @"Profil: andere Gruppe als Ganzes ersetzt", [nach[ @"SekhmetOpeningProtocols"] isEqual: @[ @{ @"name": @"Klinik CT"}]], nach[ @"SekhmetOpeningProtocols"]);
+        check( @"Profil: Listener/AE unberuehrt", [nach[ @"STORESCP"] isEqual: @YES] && [nach[ @"AETITLE"] isEqual: @"WS01"], nach);
+        check( @"Profil: Praxis-Mailadresse ersetzt, eigene Praxis bleibt", [nach[ @"SekhmetReportSendPractices"][ 0][ @"email"] isEqual: @"neu@a.ch"] && [nach[ @"SekhmetReportSendPractices"] count] == 2, nach[ @"SekhmetReportSendPractices"]);
+        check( @"Profil: Versand-Einstellungen ersetzt, eigener baseFolder bleibt", [nach[ @"SekhmetReportSendSettings"][ @"baseFolder"] isEqual: @"/lokal"] && [nach[ @"SekhmetReportSendSettings"][ @"mailApp"] isEqual: @"com.apple.mail"], nach[ @"SekhmetReportSendSettings"]);
+        check( @"Profil: verwaltete Namen gemerkt", [nv[ @"SERVERS"] isEqual: @[ @"PACS Main", @"Orthanc Main"]] && [nv[ @"SekhmetReportSendPractices"] isEqual: @[ @"Practice A"]], nv);
+        NSDictionary *nach2 = [E domain: nach nachKlinikProfil: @{ @"network": @{ @"SERVERS": @[ @{ @"Description": @"Orthanc Main", @"Address": @"10.20.0.12"}]}} verwaltet: nv neuVerwaltet: NULL];
+        check( @"naechste Revision ohne PACS Main: dieser verschwindet, eigene bleiben", [[nach2[ @"SERVERS"] valueForKey: @"Description"] containsObject: @"PACS Main"] == NO && [[nach2[ @"SERVERS"] valueForKey: @"Description"] containsObject: @"My Horos"], nach2[ @"SERVERS"]);
+        check( @"naechste Revision ohne DICOMweb-Liste: Klinik hat keine mehr", nach2[ @"SekhmetDICOMwebNodes"] == nil, nach2[ @"SekhmetDICOMwebNodes"]);
+
+        printf( "[GE Signatur — Dateien vom echten Skript]\n");
+        NSString *fx = [[[NSProcessInfo processInfo] environment] objectForKey: @"GE_FIXTURES"];
+        NSString *pubB64 = [[[NSProcessInfo processInfo] environment] objectForKey: @"GE_PUB"];
+        NSData *pub = pubB64 ? [[[NSData alloc] initWithBase64EncodedString: pubB64 options: 0] autorelease] : nil;
+        check( @"Fixtures vorhanden", fx.length && pub.length == 65, fx);
+        NSData *(^lies)(NSString*) = ^( NSString *n) { return [NSData dataWithContentsOfFile: [fx stringByAppendingPathComponent: n]]; };
+        NSString *fe = nil;
+        NSDictionary *ok5 = [E gepruefteKlinikDatei: lies( @"ok-r5.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe];
+        check( @"gueltig: angenommen, Revision 5", [ok5[ @"Revision"] isEqual: @5] && [ok5[ @"Clinic"] isEqual: @"Example Clinic"], fe);
+        check( @"gueltig: Gruppen geprueft, gesperrte Schluessel raus", ok5[ @"Groups"][ @"network"][ @"SERVERS"] && ok5[ @"Groups"][ @"network"][ @"httpXMLRPCServer"] == nil && ok5[ @"Groups"][ @"network"][ @"AETITLE"] == nil, ok5[ @"Groups"]);
+        fe = nil;
+        check( @"gleiche Revision abgelehnt", [E gepruefteKlinikDatei: lies( @"ok-r5.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 5 fehler: &fe] == nil && [fe rangeOfString: @"revision"].location != NSNotFound, fe);
+        fe = nil;
+        check( @"aeltere Revision abgelehnt", [E gepruefteKlinikDatei: lies( @"ok-r5.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 7 fehler: &fe] == nil, fe);
+        fe = nil;
+        check( @"veraenderte Nutzlast abgelehnt", [E gepruefteKlinikDatei: lies( @"manipuliert.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil && [fe rangeOfString: @"signature"].location != NSNotFound, fe);
+        fe = nil;
+        check( @"fremder Schluessel abgelehnt", [E gepruefteKlinikDatei: lies( @"fremder-schluessel.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil && [fe rangeOfString: @"signature"].location != NSNotFound, fe);
+        fe = nil;
+        check( @"andere Klinik abgelehnt", [E gepruefteKlinikDatei: lies( @"andere-klinik.sekhvet-clinic") schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil && [fe rangeOfString: @"Andere"].location != NSNotFound, fe);
+        fe = nil;
+        check( @"unsignierte Einstellungsdatei abgelehnt", [E gepruefteKlinikDatei: lies( @"unsigniert.sekhvet-settings") schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil, fe);
+        fe = nil;
+        check( @"abgeschnittene Datei abgelehnt", [E gepruefteKlinikDatei: [lies( @"ok-r5.sekhvet-clinic") subdataWithRange: NSMakeRange( 0, 40)] schluessel: pub klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil, fe);
+        fe = nil;
+        NSMutableData *kaputterSchluessel = [[pub mutableCopy] autorelease];
+        ((uint8_t*) kaputterSchluessel.mutableBytes)[ 0] = 0x03;
+        check( @"ungueltiger Schluessel abgelehnt", [E gepruefteKlinikDatei: lies( @"ok-r5.sekhvet-clinic") schluessel: kaputterSchluessel klinik: @"Example Clinic" mindestRevision: 0 fehler: &fe] == nil, fe);
     }
     printf( "%s (%d)\n", fail ? "▸ ROT" : "▸ GRÜN", fail ? fail : pass);
     return fail ? 1 : 0;

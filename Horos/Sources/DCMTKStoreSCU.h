@@ -64,6 +64,7 @@ int runStoreSCU(const char *myAET, const char*peerAET, const char*hostname, int 
 	int _numberOfFiles;
 	int _numberSent;
 	int _numberErrors;
+	int _sekhvetVideoAusgelassen;   // SekhVet 1.2: clips the receiver did not accept (skipped, the rest is sent)
 	NSString *_patientName;
 	NSString *_studyDescription; 
 	id _logEntry;

@@ -718,8 +718,46 @@ char* replaceBadCharacter (char* str, NSStringEncoding encoding)
 #endif
 
 
+// SekhVet: Das gebuendelte GDCM kennt HEVC (1.2.840.10008.1.2.4.107/.108) nicht; sein Scanner scheitert, und der
+// Listener verwarf solche Dateien still. DICOM-Videos werden deshalb vorab am Meta-Kopf (DICM + Video-Transfersyntax) erkannt.
+static BOOL sekhvetIstDicomVideo( NSString *filePath)
+{
+    FILE *f = fopen( [filePath fileSystemRepresentation], "rb");
+    if( f == NULL) return NO;
+    unsigned char b[16384];
+    size_t n = fread( b, 1, sizeof( b), f);
+    fclose( f);
+    if( n < 132 || memcmp( b + 128, "DICM", 4) != 0) return NO;
+    size_t pos = 132;
+    while( pos + 8 <= n)
+    {
+        unsigned g = b[pos] | (b[pos+1] << 8), e = b[pos+2] | (b[pos+3] << 8);
+        if( g != 0x0002) break;
+        BOOL lang = (b[pos+4] == 'O' && (b[pos+5] == 'B' || b[pos+5] == 'W')) || (b[pos+4] == 'U' && (b[pos+5] == 'N' || b[pos+5] == 'T')) || (b[pos+4] == 'S' && b[pos+5] == 'Q');
+        size_t len, wert;
+        if( lang) { if( pos + 12 > n) break; len = b[pos+8] | (b[pos+9] << 8) | (b[pos+10] << 16) | ((size_t) b[pos+11] << 24); wert = pos + 12; }
+        else { len = b[pos+6] | (b[pos+7] << 8); wert = pos + 8; }
+        if( wert + len > n) break;
+        if( e == 0x0010)
+        {
+            NSString *ts = [[[NSString alloc] initWithBytes: b + wert length: len encoding: NSASCIIStringEncoding] autorelease];
+            ts = [ts stringByTrimmingCharactersInSet: [NSCharacterSet characterSetWithCharactersInString: @" \0"]];
+            return [ts hasPrefix: @"1.2.840.10008.1.2.4.10"] && ts.length == 23;    // .100 bis .108 (MPEG-2, MPEG-4 AVC, HEVC)
+        }
+        pos = wert + len;
+    }
+    return NO;
+}
+
 + (BOOL) isDICOMFile:(NSString *) filePath compressed:(BOOL*) compressed image:(BOOL*) image
 {
+    if( sekhvetIstDicomVideo( filePath))      // SekhVet: Video = DICOM-Bild, nicht JPEG-komprimiert
+    {
+        if (compressed) *compressed = NO;
+        if (image) *image = YES;
+        return YES;
+    }
+
     if (compressed)
         *compressed = NO; // Assume it's not compressed
     
@@ -2038,9 +2076,9 @@ char* replaceBadCharacter (char* str, NSStringEncoding encoding)
 #ifdef OSIRIX_VIEWER
 #ifndef OSIRIX_LIGHT
     
-    [[NSFileManager defaultManager] confirmDirectoryAtPath:@"/tmp/dicomsr_sekhvet/"];
+    [[NSFileManager defaultManager] confirmDirectoryAtPath:[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"]];
     
-    NSString *htmlpath = [[@"/tmp/dicomsr_sekhvet/" stringByAppendingPathComponent: [filePath lastPathComponent]] stringByAppendingPathExtension: @"xml"];
+    NSString *htmlpath = [[[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"] stringByAppendingPathComponent: [filePath lastPathComponent]] stringByAppendingPathExtension: @"xml"];
     
     if( [[NSFileManager defaultManager] fileExistsAtPath: htmlpath] == NO)
     {

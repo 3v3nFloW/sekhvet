@@ -147,6 +147,7 @@ extern AppController* OsiriX;
 @property(readonly) BonjourPublisher* bonjourPublisher;
 
 + (BOOL) isFDACleared;
++ (BOOL) sekhvetLegacyServersAllowed; // SekhVet Paket GD: XML-RPC, web portal, database sharing -- only in a test build
 + (BOOL) willExecutePlugin;
 + (BOOL) willExecutePlugin:(id) filter;
 

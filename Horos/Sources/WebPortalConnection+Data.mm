@@ -2764,7 +2764,7 @@ const NSString* const GenerateMovieDicomImagesParamKey = @"dicomImageArray";
 	}
 	
 	if ([DCMAbstractSyntaxUID isStructuredReport:series.seriesSOPClassUID]) {
-		NSString* path = [NSFileManager.defaultManager confirmDirectoryAtPath:@"/tmp/dicomsr_sekhvet"]; // SekhVet Paket CT: own folder, not shared with a running Horos
+		NSString* path = [NSFileManager.defaultManager confirmDirectoryAtPath:[NSTemporaryDirectory() stringByAppendingPathComponent: @"dicomsr_sekhvet"]]; // SekhVet Paket CT: own folder, not shared with a running Horos
 		NSString* htmlpath = [path stringByAppendingPathComponent:[[[series.images.anyObject valueForKey:@"completePath"] lastPathComponent] stringByAppendingPathExtension:@"xml"]];
 		
 		if (![NSFileManager.defaultManager fileExistsAtPath:htmlpath]) {
