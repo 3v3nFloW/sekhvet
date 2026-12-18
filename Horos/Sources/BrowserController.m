@@ -40,6 +40,7 @@
 #include "options.h"
 
 #import "ToolbarPanel.h"
+#import "SekhmetNamensuche.h"
 #import "SekhmetRestrictedUnarchiver.h" // SekhVet Paket DE: Archive nur mit erlaubten Klassen auspacken
 #import "DicomDatabase.h"
 #import "SekhmetImport.h"
@@ -14546,6 +14547,8 @@ static NSArray*	openSubSeriesArray = nil;
                     [self drawerToggle: self];
             }
             
+            [MyOutlineView sekhmetAuswahlFuerTabelle: comparativeTable]; // SekhVet Paket GQ: selection stays visible without focus
+            
             // database : gray background
             //	[databaseOutline setUsesAlternatingRowBackgroundColors:NO];
             //	[databaseOutline setBackgroundColor:[NSColor lightGrayColor]];
@@ -20858,18 +20861,32 @@ restart:
     }
 }
 
+// SekhVet 1.2.1 (Review 17.12.2026): name and patientUID remembered by "Display only this patient", see SekhmetNamensuche.h.
+static char sekhmetDiesenPatientenNameKey, sekhmetDiesenPatientenUIDKey;
+
 - (IBAction)searchForCurrentPatient: (id)sender
 {
     if( [databaseOutline selectedRow] != -1)
     {
         NSManagedObject *aFile = [databaseOutline itemAtRow:[databaseOutline selectedRow]];
-        
+
         if( aFile)
         {
+            NSString *name, *uid;
             if([[aFile valueForKey:@"type"] isEqualToString:@"Study"])
-                [self setSearchString: [aFile valueForKey:@"name"]];
+            {
+                name = [aFile valueForKey:@"name"];
+                uid = [aFile valueForKey:@"patientUID"];
+            }
             else
-                [self setSearchString: [aFile valueForKeyPath:@"study.name"]];
+            {
+                name = [aFile valueForKeyPath:@"study.name"];
+                uid = [aFile valueForKeyPath:@"study.patientUID"];
+            }
+
+            objc_setAssociatedObject( self, &sekhmetDiesenPatientenNameKey, name, OBJC_ASSOCIATION_COPY);
+            objc_setAssociatedObject( self, &sekhmetDiesenPatientenUIDKey, uid, OBJC_ASSOCIATION_COPY);
+            [self setSearchString: name];
         }
     }
 }
@@ -20944,62 +20961,28 @@ restart:
     return [description autorelease];
 }
 
+// SekhVet 1.2.1 (Paket GO): the database window finds the surname AND the animal's name (first word at the start of any part
+// of the name). C-FIND SCP and web portal call -patientsnamePredicate:soundex: and keep the DICOM prefix rule. SekhmetNamensuche.h
 - (NSPredicate*) patientsnamePredicate: (NSString*) s
 {
-    return [self patientsnamePredicate: s soundex: [[NSUserDefaults standardUserDefaults] boolForKey: @"useSoundexForName"]];
-}
-
-- (NSPredicate*) patientsnamePredicate: (NSString*) s soundex:(BOOL) soundex
-{
-    s = [s stringByReplacingOccurrencesOfString: @"^" withString: @" "];
-    s = [s stringByReplacingOccurrencesOfString: @", " withString: @" "];
-    s = [s stringByReplacingOccurrencesOfString: @"," withString: @" "];
-    
-    NSMutableArray *predicates = [NSMutableArray array];
-    
     @try {
-        BOOL firstComponent = YES;
-        NSArray *nameComponents = [s componentsSeparatedByString: @" "];
-        
-        for( NSString *component in nameComponents)
-        {
-            NSPredicate *p = nil;
-            
-            while( [component hasPrefix: @"*"])
-            {
-                component = [component substringFromIndex: 1];
-                firstComponent = NO;
-            }
-            
-            while( [component hasSuffix: @"*"])
-                component = [component substringToIndex: component.length-1];
-            
-            if( firstComponent == NO)
-            {
-                if( soundex && [component length] >= 2)
-                    p = [NSPredicate predicateWithFormat: @"(soundex CONTAINS[cd] %@) OR (name CONTAINS[cd] %@)", [DicomStudy soundex: component], component];
-                else
-                    p = [NSPredicate predicateWithFormat: @"name CONTAINS[cd] %@", component];
-            }
-            else
-            {
-                if( soundex && [component length] >= 2)
-                    p = [NSPredicate predicateWithFormat: @"(soundex BEGINSWITH[cd] %@) OR (name BEGINSWITH[cd] %@)", [DicomStudy soundex: component], component];
-                else
-                    p = [NSPredicate predicateWithFormat: @"name BEGINSWITH[cd] %@", component];
-            }
-            
-            if( p)
-                [predicates addObject: p];
-            
-            firstComponent = NO;
-        }
+        return SekhmetNamenPredicate( s, [[NSUserDefaults standardUserDefaults] boolForKey: @"useSoundexForName"], YES, ^NSString*( NSString *w) { return [DicomStudy soundex: w]; });
     }
     @catch (NSException *exception) {
         N2LogException( exception);
     }
-    
-    return [NSCompoundPredicate andPredicateWithSubpredicates: predicates];
+    return [NSCompoundPredicate andPredicateWithSubpredicates: @[]];
+}
+
+- (NSPredicate*) patientsnamePredicate: (NSString*) s soundex:(BOOL) soundex
+{
+    @try {
+        return SekhmetNamenPredicate( s, soundex, NO, ^NSString*( NSString *w) { return [DicomStudy soundex: w]; });
+    }
+    @catch (NSException *exception) {
+        N2LogException( exception);
+    }
+    return [NSCompoundPredicate andPredicateWithSubpredicates: @[]];
 }
 
 - (BOOL)searchIncludesSeriesDescriptions
@@ -21014,10 +20997,15 @@ restart:
 {
     NSPredicate *predicate = nil;
     NSString *s = nil;
-    
+
+    // SekhVet 1.2.1: "Display only this patient" filters by patientUID while the search field still holds the name it set.
+    NSPredicate *diesenPatienten = SekhmetDiesenPatientenPredicate( _searchString, objc_getAssociatedObject( self, &sekhmetDiesenPatientenNameKey), objc_getAssociatedObject( self, &sekhmetDiesenPatientenUIDKey));
+    if( diesenPatienten)
+        return diesenPatienten;
+
     if ([_searchString length] > 0)
     {
-        switch (searchType)
+switch (searchType)
         {
             case 7:			// All Fields
                 s = _searchString;
@@ -21025,7 +21013,7 @@ restart:
                 if( [s length] >= 3)
                 {
                     NSMutableArray *predicates = [NSMutableArray arrayWithObject: [NSPredicate predicateWithFormat: @"(name CONTAINS[cd] %@) OR (patientID CONTAINS[cd] %@) OR (id CONTAINS[cd] %@) OR (comment CONTAINS[cd] %@) OR (comment2 CONTAINS[cd] %@) OR (comment3 CONTAINS[cd] %@) OR (comment4 CONTAINS[cd] %@) OR (studyName CONTAINS[cd] %@) OR (modality CONTAINS[cd] %@) OR (accessionNumber CONTAINS[cd] %@) OR (performingPhysician CONTAINS[cd] %@) OR (referringPhysician CONTAINS[cd] %@) OR (institutionName CONTAINS[cd] %@)", s, s, s, s, s, s, s, s, s, s, s, s, s]];
-                    // SekhVet 1.2: the name as shown ("Gebhard,Corinne Dana", ^ -> space) is stored with ^ ("Gebhard,Corinne^Dana"), so
+                    // SekhVet 1.2: the name as shown ("Testbesitzer,Anna Testdana", ^ -> space) is stored with ^ ("Testbesitzer,Anna^Testdana"), so
                     // "Display only this patient" found nothing with All Fields. The name is matched part by part as well, as Patient Name does.
                     [predicates addObject: [self patientsnamePredicate: s]];
                     if( includeSeriesDescriptions)

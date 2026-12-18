@@ -44,6 +44,7 @@ extern NSString* const SekhmetWorkplacesKey;         // SekhVet Paket EE: Dict A
     NSButton *measureLoupeButton;                                                    // SekhVet Paket CD
     NSButton *navigatorButton;                                                       // SekhVet Paket DO: Messungen-Navigator
     NSButton *cmdShiftButton;                                                        // SekhVet Paket FV: Cmd+Shift blendet Messwerte aus
+    NSButton *twoClickButton;                                                        // SekhVet Paket GR: Laenge mit zwei Klicks
     NSPopUpButton *loupeSizePopup;                                                   // SekhVet Paket CF
     NSTextField *overlayNextField, *overlayPrevField;                                // SekhVet Paket CJ
 }

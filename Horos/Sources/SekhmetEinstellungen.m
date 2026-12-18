@@ -40,6 +40,7 @@ static NSDictionary *svExakt( void)
                            @"FONTNAME", @"FONTSIZE", @"LabelFONTNAME", @"LabelFONTSIZE", @"ROIThickness", @"ROIArrowThickness", @"ROIRegionThickness",
                            @"ROITextThickness", @"ROIColorR", @"ROIColorG", @"ROIColorB", @"ROIOpacity", @"ROIRegionColorR", @"ROIRegionColorG",
                            @"ROIRegionColorB", @"ROIRegionOpacity", @"ROITextColorR", @"ROITextColorG", @"ROITextColorB", @"ROITEXTNAMEONLY",
+                           @"SekhmetTextStil", @"SekhmetArrowColorR", @"SekhmetArrowColorG", @"SekhmetArrowColorB", // SekhVet Paket GT
                            @"MagneticWindows"],
             @"overlay": @[ @"SekhmetOverlayKeyNext", @"SekhmetOverlayKeyPrev", @"SekhmetOverlayDeselected2", @"HOTKEYS"],
             @"measure": @[ @"SekhmetSpineSpecies", @"SekhmetSpineMarkersHidden", @"SekhmetSpinePointsElsewhere", @"SekhmetSpineTextColor",

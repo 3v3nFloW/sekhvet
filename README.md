@@ -5,7 +5,7 @@ A veterinary DICOM viewer for macOS. SekhVet is a fork of [Horos](https://horosp
 
 Developed and maintained by Kappa1-VRS GmbH, Zurich, Switzerland.
 
-**Status: version 1.2** (December 2026; signed with a Developer ID and notarised by Apple). See [Status](#status) below before you rely on a function.
+**Status: version 1.2.1** (December 2026; signed with a Developer ID and notarised by Apple). See [Status](#status) below before you rely on a function.
 
 ---
 
@@ -29,7 +29,7 @@ shortcoming.
 ## Status
 
 SekhVet 1.0 was the first regular release after a public beta (builds 45–149, August to October
-2026); 1.1, 1.1.1–1.1.3 and 1.2 followed. The Horos core and the veterinary tools are in daily use in
+2026); 1.1, 1.1.1–1.1.3, 1.2 and 1.2.1 followed. The Horos core and the veterinary tools are in daily use in
 one practice. Functions that have been tested on few devices so far are marked **new** here and in
 the manuals.
 
@@ -42,6 +42,11 @@ network, C-GET works with strictly standard PACS such as dcm4chee, and three unp
 inherited from Horos (XML-RPC, web portal, Bonjour database sharing) are switched off. New plugins
 load only after a question. The full list is in the
 [release notes](https://github.com/3v3nFloW/sekhvet/releases/tag/v1.2) and in the manuals, chapter 7.
+
+SekhVet 1.2.1 is a small update: text annotations get font, style, size and colour, lengths can be
+measured with two clicks, the database search finds owner and animal, and "Display only this
+patient" shows only the studies of that patient. The Vet Tools menu is arranged in groups. See the
+[release notes](https://github.com/3v3nFloW/sekhvet/releases/tag/v1.2.1).
 
 SekhVet 1.1.1 changed one thing only: in a fresh installation the checkbox “Activate DICOM listener
 when SekhVet is running” (Preferences › Listener) reacted only at its upper edge, so the DICOM listener
@@ -86,6 +91,9 @@ and both manuals as PDF in the Help menu.
 | Clinic profile (one installer package for all Macs of a clinic) | **new in 1.2**, tested in a macOS 27 test installation with two standard accounts and one admin account, not yet in a clinic |
 | DICOM videos over the network; C-GET with SCP role selection | **new in 1.2**, tested in a lab against dcm4chee-arc-light 5.34.2 and Orthanc |
 | Snap MPR windows to screen edges; text straight onto the image; screenshots with measurement values | **new in 1.2**, tested on one device |
+| Text style, two-click length, search by owner and animal, Vet Tools menu in groups | **new in 1.2.1**, tested on one device; menu entries compared automatically with 1.2 |
+| Video Photographic and Video Microscopic shown as series | **new in 1.2.1**, tested on one device with clips from Modalizer+ |
+| Notice when macOS blocks the database folder | **new in 1.2.1**, tested with automated tests, not yet on a customer's device |
 | Update check against GitHub | in use since 1.0; a fault with release files without a build number is fixed in 1.2 |
 | macOS 27 | tested in a test installation (double MPR with a large CT, double-click zoom); daily use is on macOS 26 |
 

@@ -39,6 +39,10 @@ static NSRect eckFeld( int ecke, float w, float h, float g, float rand)
     return NSMakeRect( (ecke & 1) ? w - g - rand : rand, (ecke & 2) ? h - g - rand : rand, g, g);
 }
 
+@interface DCMView (SekhVetZweiKlick) // SekhVet Paket GR: lives in DCMView.m
+- (ROI*) sekhmetZweiKlickWartet;
+@end
+
 @implementation DCMView (SekhVetLupe)
 
 // Paket CE (28.09.2026): die Lupe gilt auch in den MPR-Ansichten (MPRDCMView ist eine DCMView).
@@ -54,7 +58,8 @@ static NSRect eckFeld( int ecke, float w, float h, float g, float rand)
     if( ![self sekhmetLupeErlaubt] || _imageColumns > 1 || _imageRows > 1) return NO;
     id aus = [[NSUserDefaults standardUserDefaults] objectForKey: @"SekhmetMessLupe"];
     if( aus && ![aus boolValue]) return NO;
-    if( ([NSEvent pressedMouseButtons] & 1) == 0) return NO;
+    // SekhVet 1.2.1 Paket GR: a two-click length draws with the button up -- the lens shows while it waits for the second click.
+    if( ([NSEvent pressedMouseButtons] & 1) == 0 && [self sekhmetZweiKlickWartet] == nil) return NO;
 
     // Paket CO (Nutzerwunsch 30.09.2026): die Messlupe nur bei der Laengenmessung — beim Oval und den anderen Werkzeugen stoert sie.
     for( ROI *r in curRoiList)

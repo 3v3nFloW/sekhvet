@@ -22,6 +22,7 @@ extern NSString* const SekhmetWLWWApplyOnOpenKey;  // BOOL
 + (NSDictionary*) ruleForViewer:(ViewerController*) v;
 + (NSDictionary*) ruleForModality:(NSString*) modality description:(NSString*) description;  // SekhVet Paket AU: dieselbe Regel ohne offenen Viewer; kernel as " [kernel]" inside the text
 + (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description;  // SekhVet Paket CS: kernel passed on its own (nil/empty = none)
++ (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description seriesName:(NSString*) seriesName;  // SekhVet Paket GN: window to show -- lung only for a series named lung (SekhmetFensterRegel.h)
 + (BOOL) applyToViewer:(ViewerController*) v;      // on open; YES = eine Regel wurde angewandt
 + (void) applyToAllViewers;
 @end

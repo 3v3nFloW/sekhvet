@@ -727,7 +727,15 @@ static BOOL gSekhVetPluginBestand = NO;                                         
 
 + (void) loadPluginBundle:(NSString*) path
 {
-    if ([PluginManager isPluginBundleSignatureValid:path] && [DCMPix isRunOsiriXInProtectedModeActivated] == NO)
+    // SekhVet 1.2.1 (Paket GP): in Protected Mode no plugin is loaded, so none is asked about or moved to "Plugins Disabled".
+    // Before, the approval question ran first: "Load" did nothing, "Don't Load" moved the plugin away for good.
+    if ([DCMPix isRunOsiriXInProtectedModeActivated])
+    {
+        NSLog( @"Protected mode: plugin not loaded, not asked: %@", [path lastPathComponent]);
+        return;
+    }
+    
+    if ([PluginManager isPluginBundleSignatureValid:path])
     {
         NSString *name = [path lastPathComponent];
         

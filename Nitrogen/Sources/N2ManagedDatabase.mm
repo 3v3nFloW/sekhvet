@@ -42,6 +42,7 @@
 #import "NSFileManager+N2.h"
 #import "NSException+N2.h"
 #import "DCMTKQueryNode.h"
+#import "SekhmetOrdnerzugriff.h" // SekhVet Paket GS
 //#import "DicomDatabase.h" // for debug purposes, REMOVE
 
 static int gTotalN2ManagedObjectContext = 0;
@@ -461,7 +462,54 @@ static NSString *N2ManagedDatabaseMoveSQLIndexAside(NSString *sqlFilePath, NSErr
                         if (!pStore)
                             NSLog(@"Error: [N2ManagedDatabase contextAtPath:] attempt %d: %@", i, [err description]);
                         
-                        if (!pStore && [NSThread isMainThread] && isIndexDatabase)
+                        // SekhVet Paket GS (17.12.2026): macOS privacy settings (Files & Folders) block the database folder.
+                        // Say so and lead to the setting; Reset SQL Index would not help and is not offered.
+                        int gsFileErrno = 0, gsFolderErrno = 0;
+                        if (!pStore && [NSThread isMainThread] && isIndexDatabase && SekhmetOrdnerzugriffVerweigert(sqlFilePath, &gsFileErrno, &gsFolderErrno))
+                        {
+                            NSString *folder = [sqlFilePath stringByDeletingLastPathComponent];
+                            NSString *schalter = SekhmetOrdnerzugriffSchalter(sqlFilePath, NSHomeDirectory());
+                            NSLog(@"SekhVet: macOS privacy settings deny access to the database folder (file errno %d, folder errno %d, switch %@): %@", gsFileErrno, gsFolderErrno, schalter ? schalter : @"none", folder);
+
+                            NSString *step = schalter
+                                ? [NSString stringWithFormat:NSLocalizedString(@"switch on \"%@\" under SekhVet", nil), schalter]
+                                : NSLocalizedString(@"switch on the folder or volume that holds the database under SekhVet", nil);
+
+                            NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+                            [alert setAlertStyle: NSAlertStyleCritical];
+                            [alert setMessageText: NSLocalizedString(@"macOS Blocks Access to the Database", nil)];
+                            [alert setInformativeText: [NSString stringWithFormat:
+                                NSLocalizedString(@"macOS does not allow SekhVet to open the folder that holds the database:\r%@\r\rThis happens when \"Don't Allow\" was chosen when macOS asked whether SekhVet may access this folder. macOS asks again when a differently signed copy of SekhVet is opened, for example the first time after updating to SekhVet 1.2, or when SekhVet is started directly from the disk image.\r\rTo allow access, choose Open Privacy Settings, then under Files & Folders %@. Back in SekhVet, choose Try Again. If this message comes back, quit SekhVet and open it again.\r\rNothing has been changed. Resetting the SQL index would not help here.", nil),
+                                folder, step]];
+                            [alert addButtonWithTitle: NSLocalizedString(@"Open Privacy Settings", nil)];
+                            [alert addButtonWithTitle: NSLocalizedString(@"Try Again", nil)];
+                            [alert addButtonWithTitle: NSLocalizedString(@"Quit SekhVet", nil)];
+
+                            NSInteger result;
+#if defined(SEKHVET_TESTHAKEN) && SEKHVET_TESTHAKEN
+                            // Testhaken: log what the dialog shows and quit without a click (SekhVet/diagnose/ordnerzugriff-e2e.sh).
+                            // Always Quit: any other answer would retry, fail again and loop.
+                            if (getenv("SEKHVET_INDEXFEHLER_ANTWORT")) {
+                                NSMutableArray *titles = [NSMutableArray array];
+                                for (NSButton *b in alert.buttons) [titles addObject:b.title];
+                                NSLog(@"SekhVet test: index dialog PRIVACY, buttons: %@, switch: %@", [titles componentsJoinedByString:@" | "], schalter ? schalter : @"none");
+                                result = NSAlertFirstButtonReturn + 2;
+                            } else
+#endif
+                            result = [alert runModal];
+
+                            i = 0; // main thread: every choice except Quit tries again, and the dialog returns if that fails too
+
+                            if (result == NSAlertFirstButtonReturn) { // Open Privacy Settings
+                                NSLog(@"SekhVet: opening Privacy & Security > Files & Folders.");
+                                [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"]];
+                            } else if (result == NSAlertFirstButtonReturn + 2) { // Quit SekhVet
+                                NSLog(@"Quit: macOS privacy settings block the database folder and the user chose to quit. Nothing was changed.");
+                                [[NSUserDefaults standardUserDefaults] synchronize];
+                                exit(0);
+                            }
+                        }
+                        else if (!pStore && [NSThread isMainThread] && isIndexDatabase)
                         {
                             NSAlert *alert = [[[NSAlert alloc] init] autorelease];
                             [alert setAlertStyle: NSAlertStyleCritical];
@@ -474,11 +522,20 @@ static NSString *N2ManagedDatabaseMoveSQLIndexAside(NSString *sqlFilePath, NSErr
                             [alert addButtonWithTitle: NSLocalizedString(@"Reveal in Finder", nil)];
                             [alert addButtonWithTitle: NSLocalizedString(@"Reset SQL Index...", nil)];
                             [alert addButtonWithTitle: NSLocalizedString(@"Quit SekhVet", nil)];
-                            
-                            NSInteger result = [alert runModal];
-                            
+
+                            NSInteger result;
+#if defined(SEKHVET_TESTHAKEN) && SEKHVET_TESTHAKEN
+                            if (getenv("SEKHVET_INDEXFEHLER_ANTWORT")) { // Paket GS: log and quit, as in the privacy dialog
+                                NSMutableArray *titles = [NSMutableArray array];
+                                for (NSButton *b in alert.buttons) [titles addObject:b.title];
+                                NSLog(@"SekhVet test: index dialog GENERAL, buttons: %@, file errno %d, folder errno %d", [titles componentsJoinedByString:@" | "], gsFileErrno, gsFolderErrno);
+                                result = NSAlertFirstButtonReturn + 3;
+                            } else
+#endif
+                            result = [alert runModal];
+
                             i = 0; // main thread: every choice except Quit tries again, and the dialog returns if that fails too
-                            
+
                             if (result == NSAlertFirstButtonReturn + 1) { // Reveal in Finder
                                 [[NSWorkspace sharedWorkspace] selectFile:sqlFilePath inFileViewerRootedAtPath:[sqlFilePath stringByDeletingLastPathComponent]];
                             } else if (result == NSAlertFirstButtonReturn + 2) { // Reset SQL Index...

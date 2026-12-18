@@ -2,7 +2,7 @@
 
 # SekhVet — User Guide (English)
 
-Version 1.2 · 11 December 2026
+Version 1.2.1 · 18 December 2026
 
 > **SekhVet is a veterinary DICOM viewer and is not a certified medical device.**
 > It is not cleared by the FDA, not CE-marked and has not undergone any formal validation.
@@ -10,6 +10,17 @@ Version 1.2 · 11 December 2026
 > used for the diagnosis or treatment of humans. Measurements and orientation aids are tools;
 > the interpretation of images and the diagnosis remain the responsibility of the
 > veterinarian. SekhVet is provided "as is", without warranty of any kind (GNU LGPL v3).
+
+> **Version 1.2.1.** New: **text style** – font, bold/italic/underline, size and colour of a text
+> annotation via the **Aa** button next to the entry field, and SekhVet remembers the choice; **arrows
+> keep their colour** (both 5.36); **length with two clicks** instead of dragging, optional (5.14); the
+> **database search finds owner and animal**, i.e. every part of the name (5.19); the selected study
+> stays **highlighted in blue** when you click into the preview (section 4). Also: CT lung kernels open
+> in the bone window unless the series is named lung (5.4); videos of the classes Video Photographic
+> and Video Microscopic show up as a series (section 3); if macOS blocks the database folder, SekhVet
+> says so at launch and leads to the right setting (section 3). The **Vet Tools** menu is arranged in
+> groups, with rarely used entries in submenus (section 4, item 4). To switch between **light and dark**:
+> section 4, item 5.
 
 > **Version 1.2.** New: **send and file reports** straight from SekhVet with the mail program of
 > your choice (5.30); **report templates in Pages** fill in the patient line, the examination and, for
@@ -127,7 +138,10 @@ only that clip, sends everything else and says so in a notification. **Retrievin
 (C-MOVE or C-GET) brings the clips along *(since 1.2; before, C-GET of such a study failed as a whole)*.
 When another computer (a PACS, a
 colleague) **retrieves** a study from SekhVet (C-MOVE/C-GET), the clips do not come along yet; send the
-study from SekhVet instead *(retrieving with clips is planned for 1.3)*.
+study from SekhVet instead *(retrieving with clips is planned for 1.3)*. *Since 1.2.1* videos of the
+classes **Video Photographic** and **Video Microscopic** (e.g. from Modalizer+) also show up as a series
+with a thumbnail, like endoscopy videos; before, they were stored but hidden. Playback works as
+described above.
 
 **C-GET with strictly standard PACS** *(since 1.2)*: for a C-GET, SekhVet now states that it receives the images
 itself (SCP role selection), as the DICOM standard requires. Before, PACS that insist on it (e.g. dcm4chee)
@@ -147,7 +161,13 @@ offers **Open Releases Page**.
 
 **Database index:** if the index cannot be opened at launch, the dialog offers **Try Again**,
 **Reveal in Finder**, **Reset SQL Index…** and **Quit SekhVet**; the old index is always backed
-up before a rebuild.
+up before a rebuild. If macOS denies SekhVet access to the database folder (for example because
+**Don't Allow** was chosen when macOS asked about the Documents folder), the dialog says so and
+offers **Open Privacy Settings**, **Try Again** and **Quit SekhVet**, but no rebuild. To fix it,
+open **System Settings › Privacy & Security › Files & Folders › SekhVet**, switch on the folder,
+then choose **Try Again** or reopen SekhVet. macOS asks again whenever a differently signed copy
+of SekhVet starts, for example the first time after updating to 1.2 or when SekhVet is started
+directly from the disk image.
 
 ## 4. First steps
 
@@ -161,10 +181,22 @@ up before a rebuild.
    MR the sequence (T1, T2, FLAIR, STIR …), for CT and MR **KM** for a contrast series and SUB
    for subtractions. The series name is shown in up to three lines below the thumbnail, the full
    name as a tooltip.
-4. SekhVet's own windows open inside the viewer area and live in the **Vet Tools** menu. The
+4. SekhVet's own windows open inside the viewer area and live in the **Vet Tools** menu. It is
+   arranged in groups *(since 1.2.1)*: **Image & View** (hanging protocol, opening protocols, window
+   presets, display, text, screenshot, hidden toolbar buttons), **Measure** (spine labeling, submenu
+   **Hip Dysplasia** with Norberg angle and distraction index), **Data** (submenus **DICOMweb** and
+   **Import**, ZIP archive, study database, teaching cases, rename patient) and **Report** (send report,
+   sending settings, monthly billing); below them **Vet Settings** and **Help & About** (manuals,
+   feedback, contribution, VoiceInk, About). Shortcuts such as ⌘H, ⌘T or ⌃⌘3 stay the same. The
    **Help** menu holds this manual as PDF – **SekhVet Manual (English)** and **SekhVet Manual
-   (German)**, also under Vet Tools – and **Report a bug** (opens the SekhVet issues page). The PDFs
+   (German)**, also under Vet Tools › Help & About – and **Report a bug** (opens the SekhVet issues page). The PDFs
    ship inside the app, so they work offline and always belong to the installed build.
+5. **Light or dark:** SekhVet starts dark. Switch it under **Vet Tools › Display (Screen Area,
+   Annotations, MPR)… › Appearance**: **Light** = always light, **Dark** = always dark, **System** =
+   like macOS (System Settings › Appearance). Applies at once to all windows (5.14).
+6. When you click into the preview of the database window, the selected study stays highlighted in
+   the macOS selection colour (**blue** by default) in the list, as it is while the list has the focus *(since 1.2.1; before, pale grey and
+   barely visible in dark mode)*. The same holds for the list of earlier studies.
 
 ## 5. Vet Tools in detail
 
@@ -314,6 +346,14 @@ hand. A window you adjusted yourself and saved with the series is
 kept when the series is reopened; the rules only apply on the first opening. The opening
 protocols (5.3) use the same rule names.
 
+*Since 1.2.1* a lung kernel on its own opens in the **bone window**; the lung window applies only
+when the **series name** says lung ("Lung", "Lunge", "Pulmo", "Thorax-Lunge" …), as in SekhVet
+To-Go. A bone or soft tissue kernel keeps its window even if the series is called "Lung". The
+opening protocols still sort by the kernel: a lung-kernel series fills the "Lung" position of a
+thorax protocol but opens there in the bone window unless its name says lung. MR opens with
+**1000/2500** by default (before 400/800); a saved rule list keeps its values. The lung
+condition applies to saved lists too: every CT rule with WL below −200 counts as a lung rule.
+
 **Global WL/WW presets.** The table below lists the presets of the WL/WW menu in every viewer,
 for example "CT - Bone" or "CT - Abdomen". Name, WL and WW can be edited directly; **+** adds a
 preset, **−** deletes the selected one, **Reset presets to defaults** restores the SekhVet
@@ -390,7 +430,7 @@ Labels are ordinary point ROIs, stored with the series by the database as in Hor
 addition SekhVet keeps the 3D positions per study in the folder `SPINE` of the data folder;
 this is what lets other series show the level.
 
-### 5.6 Norberg angle (Vet Tools › Norberg Angle (Hip Dysplasia) — Place / Reset)
+### 5.6 Norberg angle (Vet Tools › Hip Dysplasia › Norberg Angle (Hip Dysplasia) — Place / Reset)
 
 Hip dysplasia assessment on the VD pelvis (extended view). The **Norberg Angle** toolbar button
 is a **toggle**: pressed means the measurement is on the image. One click places two femoral
@@ -405,12 +445,12 @@ the image: scroll to a view that has a measurement and it is pressed.
 - The angle is drawn live (arm, arc, value at 10 o'clock for R, 2 o'clock for L) and stored in
   the point's name ("Norberg R: 104.3°"). It stays in the database and returns the next time
   the study is opened.
-- **Reset:** **Vet Tools › Norberg Angle (Hip Dysplasia) — Place / Reset** places the
+- **Reset:** **Vet Tools › Hip Dysplasia › Norberg Angle (Hip Dysplasia) — Place / Reset** places the
   measurement afresh in the centre of the window. **Delete Norberg Measurement** in the same
   menu removes it. Placing, reset and delete can be undone with ⌘Z. Deleting a femoral head
   circle by hand removes the rest of the measurement with it.
 - Screen left = patient right (VD convention). Flipping the image does not change the
-  assignment. If the device shows the pelvis mirrored, **Vet Tools › Hip Measurement: Exchange
+  assignment. If the device shows the pelvis mirrored, **Vet Tools › Hip Dysplasia › Hip Measurement: Exchange
   Sides R ↔ L** swaps the labels; geometry and values stay.
 
 The angle measured is the inner angle between the line connecting the two centres and the
@@ -419,7 +459,7 @@ A rim point placed caudally instead of cranially yields the same inner angle; th
 on the cranial rim. **Not included:** Flückiger score and automatic hip grade. Grading
 according to FCI or another scheme is done by the veterinarian.
 
-### 5.7 Distraction index (Vet Tools › Distraction Index (PennHIP) — Place / Reset)
+### 5.7 Distraction index (Vet Tools › Hip Dysplasia › Distraction Index (PennHIP) — Place / Reset)
 
 Laxity measurement on the **distraction view** using the PennHIP formula. Like the Norberg
 button, the **Distraction Index** toolbar button is a toggle (pressed = measurement on the
@@ -434,11 +474,11 @@ acetabulum.
 - **DI** = distance between the two centres divided by the femoral head radius. A red line joins
   the centres; the value is shown below the femoral head ("DI 0.65") and stored in the name of
   the acetabular circle.
-- **Show DI Risk Level** (checkmark in the Vet Tools menu) adds the level to the label, based
+- **Show DI Risk Level** (checkmark under Vet Tools › Hip Dysplasia) adds the level to the label, based
   on the displayed, rounded number: < 0.30 low · 0.30–0.70 moderate · > 0.70 high. These are
   practice cut-offs; the breed-related interpretation according to PennHIP remains a matter of
   judgement.
-- **Vet Tools › Distraction Index (PennHIP) — Place / Reset** places the measurement afresh,
+- **Vet Tools › Hip Dysplasia › Distraction Index (PennHIP) — Place / Reset** places the measurement afresh,
   **Delete Distraction Index** removes the acetabular circles; both can be undone.
 - Norberg angle and distraction index share the femoral head circles. Both measurements can sit
   on the same image; resetting or deleting one keeps the circles as long as the other needs them.
@@ -576,7 +616,7 @@ etc.). Requires the same study and the same Frame of Reference.
 - CT with a very large value range is clipped to −1024…7168 HU without asking (the Horos
   "High Dynamic Values" dialog is gone).
 
-### 5.12 DICOMweb (Vet Tools › DICOMweb Query (QIDO-RS / WADO-RS)…)
+### 5.12 DICOMweb (Vet Tools › DICOMweb › DICOMweb Query (QIDO-RS / WADO-RS)…)
 
 Horos only speaks DIMSE (C-FIND/C-MOVE) and WADO-URI. SekhVet has its own DICOMweb window
 that works against Orthanc, dcm4chee and other servers.
@@ -619,8 +659,8 @@ that works against Orthanc, dcm4chee and other servers.
    DICOMweb ›**; both show the list of your nodes (and "DICOMweb Nodes…" to add one). Sending
    runs in the background, progress is shown in the Activity window where it can be cancelled;
    a notification appears at the end. If the server does not explicitly confirm receipt, the
-   result reads "NOT confirmed" — check in the PACS. **Vet Tools › Send Selected Studies via
-   STOW-RS…** and the **Send** button in the DICOMweb window do the same.
+   result reads "NOT confirmed" — check in the PACS. **Vet Tools › DICOMweb › Send Selected
+   Studies via DICOMweb ›** and the **Send** button in the DICOMweb window do the same.
 
 5. **Filter by institution** *(new in build 167)*: field **Institution (partial; a; b)** in the
    search row — shows only studies whose institution contains the text (upper/lower case and
@@ -660,7 +700,7 @@ that works against Orthanc, dcm4chee and other servers.
 8. **Query a patient** *(new in 1.2)*: like Horos' "Query Selected Patient from Q&R Window", but
    via DICOMweb — every study of one patient on the server, of any date, ready to retrieve.
    - **From the database:** select a study (or one of its series), right-click → **Query Selected
-     Patient via DICOMweb…**; also under **Vet Tools › DICOMweb: Query Selected Patient…** or with
+     Patient via DICOMweb…**; also under **Vet Tools › DICOMweb › DICOMweb: Query Selected Patient…** or with
      **Shift-click** on the **DICOMweb** toolbar button. The node selected in the DICOMweb window
      is asked.
    - **In the result list:** right-click a study → **All Studies of This Patient**. The same menu
@@ -680,7 +720,7 @@ that works against Orthanc, dcm4chee and other servers.
 Toolbar buttons **DICOMweb** (query) and **Send DICOMweb** in the database next to "Query".
 The classic Horos Locations (DIMSE) remain fully usable.
 
-### 5.13 Image / PDF as DICOM (Vet Tools › Import Image / PDF as DICOM…)
+### 5.13 Image / PDF as DICOM (Vet Tools › Import › Import Image / PDF as DICOM…)
 
 Put photos, screenshots, lab reports and referral letters into the study.
 
@@ -749,7 +789,11 @@ Put photos, screenshots, lab reports and referral letters into the study.
 - **Measurements:** checkbox **Measurement navigator: thumbnails of the images with measurements**
   (measurement navigator, 5.24), checkbox **Magnified view in a corner while measuring** (measuring magnifier,
   5.21), popup **Magnifier size (of the shorter side)** 25–75 % (default 55 %) and **Line width
-  (px)** separately for lines, areas and arrows (1–10) with an **Apply to open** button.
+  (px)** separately for lines, areas and arrows (1–10) with an **Apply to open** button. Checkbox
+  **Length with two clicks (click start, click end; Esc cancels)** *(since 1.2.1, default off)*: one
+  click sets the start, the line follows the mouse with the running length, a second click sets the
+  end. Esc, another tool or another image cancels. Dragging still works; the length is computed the
+  same way as when dragging. 2D viewer only.
 - **Overlay:** the keys for the next and the previous series in an overlay (5.20); default `<`
   and `y`.
 - **Corner information (Preferences › Annotations):** the default layout shows top
@@ -757,7 +801,9 @@ Put photos, screenshots, lab reports and referral letters into the study.
   top right patient ID, study and series description; bottom right MR data, acquisition date
   and acquisition duration. **CT** has its own entry that shows kVp, mA and mAs at the bottom left;
   CBCT studies are stored as modality CT and get the same. A layout you saved yourself is kept.
-- **Appearance:** System / Light / Dark, default Dark.
+- **Appearance (light/dark, dark mode):** System / Light / Dark, default Dark. **Light** keeps
+  SekhVet light at all times, **System** follows macOS (System Settings › Appearance). Applies
+  at once to all windows.
 - **Toolbar pictures:** Small animal / Equine. The pictures of the 3D and MPR buttons and of the
   axial, dorsal and sagittal buttons, from small-animal CT (default) or from equine CT (fetlock,
   digit, head, cervical spine). Changes at once, also in open windows.
@@ -773,6 +819,8 @@ Put photos, screenshots, lab reports and referral letters into the study.
   belong to the current workplace (see above).
 
 ### 5.15 Feedback and contribution
+
+The three entries are under **Vet Tools › Help & About**.
 
 - **Send Feedback…** opens an e-mail to the SekhVet mailbox with a filled-in template (build,
   macOS, what happened). Crop or anonymise images with patient data first.
@@ -821,7 +869,7 @@ SekhVet" stays in the SekhVet menu without a shortcut, ⌥⌘H (Hide Others) is 
 different key: System Settings › Keyboard › Keyboard Shortcuts › App Shortcuts, menu title
 "Swap / Rotate Windows (MPR with their 2D series, else 2D series)".
 
-### 5.18 Import from other databases (Preferences › Database › Import from Other Databases… or Vet Tools)
+### 5.18 Import from other databases (Preferences › Database › Import from Other Databases… or Vet Tools › Import)
 
 For switching from Horos, OsiriX, HorliX or Miele-LXIV: the studies of another database are
 copied into the SekhVet database. In the database toolbar the button is called **Import
@@ -843,9 +891,22 @@ Databases** (Horos: "Migration Assistant").
 *The idea comes from Hiroaki Inomata (PHORLIX) — many thanks for kindly agreeing to this
 independent implementation.*
 
-### 5.19 Searching by description
+### 5.19 Searching by owner, animal and description
 
-In the database window the search type **Description** (formerly "Study Description") looks in
+**Name** *(since 1.2.1)*. The search type **Patient Name** (the default) finds the first search word
+at the start of **every** part of the name, no longer only at the start of the whole name. With names of the form "Owner^Animal" the owner's surname finds the study just like the
+animal's name: "Bello" and "Muster" both find "Muster^Bello", "Mus" also finds "Anna Muster". Parts of
+the name are separated by space, ^, comma, hyphen, / and full stop. Patient Name does not search in
+the middle of a word ("max" does not find "Almaxo"); put a * in front for that ("*max"). Further words
+may stand anywhere in the name, as before. The **all fields** search finds owner and animal as well;
+from three characters on it also matches in the middle of a word there, as before. Queries to a PACS
+still search by the start of the name.
+**Display only this patient** (context menu of the database list) shows *since 1.2.1* only the studies
+of this patient (name, patient ID and date of birth, as for the prior studies). Animals with a similar or swapped
+name ("Bello^Max" for "Max^Bello") no longer appear. Typing something else into the search field
+brings back the name search.
+
+**Description.** In the database window the search type **Description** (formerly "Study Description") looks in
 the study **and** the series description — "lat", "VD" or "thorax" find the study even when the
 projection is only stored in the series. The **all fields** search (three characters or more)
 includes the series as well. PACS queries still search at study level only.
@@ -929,6 +990,7 @@ series in the window (trilinear, about 0.4 GB of memory per CT series).
   point afterwards) a magnified view appears in the corner farthest from the pointer; the corner
   stays fixed during the measurement. Length only, not oval & co. Can be switched off under
   Vet Tools › Display › Measurements, checkbox "Magnified view in a corner while measuring".
+  With **length with two clicks** (5.14) it shows from the first to the second click.
 - **Free magnifier:** hold **Shift**; the view follows next to the pointer and the real pointer
   stays visible in the image. Also works with a measurement tool active, unless the pointer is
   on a measurement.
@@ -984,7 +1046,7 @@ database stays free of it.
 - **Switch:** click its entry under Sources; the window title names the database shown.
 - **Fill:** with the study database shown, drag files/folders into the window or use File › Import.
   To keep the images on the SSD, leave copying into the database folder on (Preferences ›
-  Database). Vet Tools › Import Image / PDF as DICOM also writes into the database shown.
+  Database). Vet Tools › Import › Import Image / PDF as DICOM also writes into the database shown.
 - **Eject** *(new in build 179)*: study databases on an external disk have a ⏏ on the right under
   Sources. A click shows the main database again, closes its viewers, lets go of the study database
   and ejects the disk — no need to quit SekhVet. While an import into the disk is running, SekhVet
@@ -1096,12 +1158,12 @@ signature shows the profile comes from the clinic.
 - **Vet Tools › Vet Settings › Clinic Profile…** shows clinic, source, revision and the result of the
   last check; **Check Now** checks at once.
 
-### 5.27 Import settings from Horos / OsiriX (File › Import or Vet Tools) *(new in 1.1.2)*
+### 5.27 Import settings from Horos / OsiriX (File › Import or Vet Tools › Import) *(new in 1.1.2)*
 
 For switching on a Mac where Horos or OsiriX is already set up: the dialog
 **Import Settings from Horos / OsiriX…** reads their settings and adds them to SekhVet. At the
 first start it opens by itself when SekhVet has no DICOM node of its own yet, a source is
-found and no clinic profile (5.26) is installed; later it is always available via **File › Import** or **Vet Tools**.
+found and no clinic profile (5.26) is installed; later it is always available via **File › Import** or **Vet Tools › Import**.
 
 - **Sources:** Horos (`org.horosproject.horos`, older builds `com.horosproject.horos`), OsiriX and
   OsiriX Lite. Several hits are listed under **Source**, the most recently changed one first.
@@ -1578,8 +1640,26 @@ Type into the field, then:
 | Click elsewhere, mouse wheel | keep the text, the field closes |
 | ↩ with an empty field | a new text disappears; an existing text that you emptied is deleted |
 
-So no empty texts and no "Double-Click to edit" leftovers stay in the study. Colour and font size of a text are still set in the ROI window (ROI › ROI Info…, ⌘I). For every other ROI type a
+So no empty texts and no "Double-Click to edit" leftovers stay in the study. For every other ROI type a
 double-click opens the ROI window as before.
+
+**Font, style, size and colour** *(since 1.2.1)*. To the right of the entry field sits the **Aa**
+button. It opens the small **Text Style** window next to it:
+
+- **Colour:** eight swatches; **…** opens the macOS colour picker for any other colour.
+- **Font:** Helvetica (default), Arial, Avenir, Menlo, Times.
+- **B / I / U:** bold, italic, underline, in any combination.
+- **Size:** 14 to 52 points in steps of two.
+
+The field shows every change at once, and the cursor stays in the field: just keep typing and press ↩.
+SekhVet remembers the choice, so the next text looks the same, also after a restart. For an existing
+text (double-click) too, the choice applies to that text and to the next ones; **Esc** restores the old
+style of that text, while the remembered choice for new texts stays. The style is saved with the study. The ROI window (ROI › ROI
+Info…, ⌘I) still works.
+
+**Arrows keep their colour** *(since 1.2.1)*. A new arrow gets the colour of the last one: recolour an
+arrow in the ROI window and the next arrows come in that colour. The other measurements change their
+colour as before.
 
 **In the MPR as well.** Text tool click, double-click and ⌘T work the same in the three MPR views (⌘T: the
 view under the mouse pointer; with the pointer elsewhere on the MPR window, the selected view). In the MPR the
@@ -1638,7 +1718,10 @@ is not included. For a picture in original resolution or as DICOM, Horos' "Expor
 | Subtraction | slice of the same number | slice at the same location (5.22) |
 | ⌥-click on Sync (2D, same study) | only from off: relative by image number; while Sync is on it switches off | couples with an offset in mm, also while Sync is on; button reads **Offset Sync** (5.10) |
 | DICOM listener | on, port 11112 | off by default; enable under Preferences › Listener (section 3) |
-| Appearance | follows system | Dark by default, switchable |
+| Appearance | follows system | Dark by default; light under Vet Tools › Display… › Appearance (5.14) |
+| Selected study while the preview has the focus | pale grey | stays blue (section 4) |
+| Database search by name | only at the start of the whole name | at the start of every part of the name: owner and animal (5.19) |
+| Length measurement | drag | drag, optionally two clicks (5.14) |
 | Propagate settings | re-enabled by protocols | stays off until you switch it on |
 | Magnetic windows | on | off |
 | Thick slab | MIP | Mean |
@@ -1652,13 +1735,29 @@ is not included. For a picture in original resolution or as DICOM, Horos' "Expor
 | ⌘H | hides the program | swaps / rotates windows (5.17) |
 | Text on the image | a click places "Double-Click to edit", a double-click opens the ROI window | click with the Text tool or ⌘T at the mouse, type at once, ↩ (5.36) |
 | ⌘T | Tile 2D Viewer Windows | text on the image (5.36); Tile 2D sits on ⌃⌘T |
+| Font and colour of a text | in the ROI window | **Aa** button next to the entry field: font, B/I/U, size, colour; remembered (5.36) |
+| Colour of a new arrow | changes with every arrow | same as the last arrow (5.36) |
 | Holding ⌘⇧ | hides the measurement values (also with ⇧⌘3/4/5) | values stay; old behaviour switchable, own screenshot ⌃⌘3/⌃⌘4 (5.37) |
 
 All SekhVet windows open inside the viewer area. All SekhVet toolbar buttons can be moved or
 removed via **Customize Toolbar**; new buttons appear once automatically, and stay away if you
 remove them.
 
-## 7. Status of 1.2, limitations and known restrictions
+## 7. Status of 1.2.1, limitations and known restrictions
+
+**New in 1.2.1, tested on few devices so far:**
+
+- **Vet Tools menu in groups** (section 4): every entry compared automatically with 1.2, same action
+  and same shortcut (December 2026).
+- **Text style** and **arrow colour** (5.36), **length with two clicks** (5.14), **search by owner and
+  animal** (5.19) and the **blue highlight** of the selected study (section 4): tested on one device
+  (December 2026).
+- **Lung window only for series named lung** (5.4): tested on test series, not yet in daily practice
+  (December 2026).
+- **Videos of the classes Video Photographic and Video Microscopic** (section 3): tested on one device
+  with clips from Modalizer+ (December 2026).
+- **Notice when the database folder is blocked** (section 3): tested with automated tests, not yet on
+  a customer's device (December 2026).
 
 **New in 1.2, tested on few devices so far:**
 
@@ -1765,7 +1864,7 @@ including all changes to Horos, is at https://github.com/3v3nFloW/sekhvet (also 
 "Source code" in the About window).
 
 If SekhVet is useful to you, a voluntary contribution helps keep development going:
-**Vet Tools › Contribute to SekhVet…** The amount is free to choose; there is no service or
+**Vet Tools › Help & About › Contribute to SekhVet…** The amount is free to choose; there is no service or
 extra feature in return.
 
 SekhVet® is a trademark of Kappa1-VRS GmbH, registered in Switzerland (No. 861124). The source

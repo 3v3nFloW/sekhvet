@@ -597,6 +597,8 @@ static NSString *DCM_Verification = @"1.2.840.10008.1.1";
 		    NuclearMedicineImageStorage ,
 		    VisibleLightDraftImageStorage ,
 			VideoEndoscopicImageStorage,
+			VideoMicroscopicImageStorage,   // SekhVet 1.2.1: Video-Serien aller drei Klassen zeigen (Kundenrueckmeldung 17.12.: Modalizer+ schreibt Video Photographic, Serie war versteckt)
+			VideoPhotographicImageStorage,
 		    VisibleLightMultiFrameDraftImageStorage ,
 		    VisibleLightEndoscopicImageStorage ,
 		    VisibleLightMicroscopicImageStorage ,

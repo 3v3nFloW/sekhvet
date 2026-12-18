@@ -885,7 +885,7 @@ static NSData* sekhmetIconPixels( NSImage *img)
 + (float) contentHeight   // one row per screen on top of the fixed part
 {
     NSUInteger n = [[NSScreen screens] count];
-    return 484 + 66 + 30 + 30 + 30 + 22 + 22 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket FX: Einrast-Zeile (+22); Paket FV: Cmd-Shift-Zeile (+22); Paket EO: Zeile Toolbar pictures (+30); Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
+    return 484 + 66 + 30 + 30 + 30 + 22 + 22 + 22 + 22 + 22 + 22 + 22 + 32 * n; // SekhVet Paket GR: Zwei-Klick-Zeile (+22); Paket FX: Einrast-Zeile (+22); Paket FV: Cmd-Shift-Zeile (+22); Paket EO: Zeile Toolbar pictures (+30); Paket EH: Ansichtsgroessen-Zeile (+22); Paket EE: Arbeitsplatz-Zeile (+22); Paket EC: WL/WW-Zeile (+22); Paket N: zwei Abschnitte mehr; Paket P: Zoom-Zeile; Paket AH: Magnetic-Zeile; Paket CD: Messungen (+66); Paket CF: Lupengroesse (+30); Paket CJ: Overlay-Tasten (+30); Paket DO: Navigator (+22)
 }
 
 - (id) init
@@ -1074,6 +1074,15 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [cmdShiftButton setToolTip: NSLocalizedString( @"Off (default): macOS screenshots (Shift-Cmd-3, -4, -5) keep the measurement values. On: the old Horos behaviour, the values disappear while Cmd and Shift are pressed.", nil)];
     [cmdShiftButton setTarget: self]; [cmdShiftButton setAction: @selector(cmdShiftChanged:)];
     [cv addSubview: cmdShiftButton];
+    // SekhVet 1.2.1 Paket GR: Laenge mit zwei Klicks (Ziehen geht weiter)
+    y -= 22;
+    twoClickButton = [[[NSButton alloc] initWithFrame: NSMakeRect( 200, y + 1, 400, 18)] autorelease];
+    [twoClickButton setButtonType: NSButtonTypeSwitch];
+    [twoClickButton setTitle: NSLocalizedString( @"Length with two clicks (click start, click end; Esc cancels)", nil)];
+    [twoClickButton setFont: [NSFont systemFontOfSize: 12]];
+    [twoClickButton setToolTip: NSLocalizedString( @"Off (default): drag from start to end. On: dragging still works; a click without dragging starts a line that follows the mouse with the running length, the next click sets the end point.", nil)];
+    [twoClickButton setTarget: self]; [twoClickButton setAction: @selector(twoClickChanged:)];
+    [cv addSubview: twoClickButton];
     // SekhVet Paket CF (28.09.): Groesse der Lupe als eigener Punkt, Vorgabe um die Haelfte groesser (36 -> 55 %).
     // Gilt fuer beide Lupen (beim Messen und Shift), in 2D und MPR; die Pfeiltasten aendern denselben Wert.
     y -= 30;
@@ -1297,6 +1306,7 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [measureLoupeButton setState: (lupe == nil || [lupe boolValue]) ? NSControlStateValueOn : NSControlStateValueOff];
     [navigatorButton setState: [SekhmetMessNavigator eingeschaltet] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket DO
     [cmdShiftButton setState: [SekhmetScreenshot cmdShiftBlendetAus] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket FV
+    [twoClickButton setState: [d boolForKey: @"SekhmetLaengeZweiKlicks"] ? NSControlStateValueOn : NSControlStateValueOff]; // SekhVet Paket GR
 
     // SekhVet Paket CJ
     [overlayNextField setStringValue: [d stringForKey: SekhmetOverlayKeyNextKey].length ? [d stringForKey: SekhmetOverlayKeyNextKey] : @"<"];
@@ -1384,6 +1394,11 @@ static NSData* sekhmetIconPixels( NSImage *img)
     [d setObject: b forKey: SekhmetOverlayKeyPrevKey];
     [overlayNextField setStringValue: a];
     [overlayPrevField setStringValue: b];
+}
+
+- (IBAction) twoClickChanged:(id) sender // SekhVet Paket GR
+{
+    [[NSUserDefaults standardUserDefaults] setBool: [twoClickButton state] == NSControlStateValueOn forKey: @"SekhmetLaengeZweiKlicks"];
 }
 
 - (IBAction) cmdShiftChanged:(id) sender // SekhVet Paket FV

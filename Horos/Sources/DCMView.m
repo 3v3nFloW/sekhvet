@@ -39,6 +39,7 @@
 #import "SekhmetRestrictedUnarchiver.h" // SekhVet Paket DE: Archive nur mit erlaubten Klassen auspacken
 #import "SekhmetTesthaken.h" // SekhVet: Testhaken nur mit Build-Flag SEKHVET_TESTHAKEN=1
 #import "SekhmetDCMViewKategorie.h" // SekhVet Stufe 6c: die sekhmet*-Methoden dieser Klasse
+#import <objc/runtime.h> // SekhVet Paket GR: Zustand der Zwei-Klick-Laenge am View
 #import "SekhmetOrientation.h"      // SekhVet Stufe 6c: SekhmetVetLetter()
 #import "SekhmetSpine.h" // Sekhmet
 #import "SekhmetNorberg.h" // SekhVet Paket Y
@@ -2776,6 +2777,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     if( [[event characters] length] == 0) return;
     
     unichar		c = [[event characters] characterAtIndex:0];
+    if( c == 27 && [self sekhmetZweiKlickAbbrechen]) return; // SekhVet Paket GR: Esc cancels a two-click length
     if( [SekhmetSpine handleKey: c]) return; // Sekhmet: ⌫ / Esc fuer Wirbel-Labels
     if( [self sekhmetLupeTaste: c]) return; // SekhVet Paket CC: + / - / Pfeile, solange die Lupe sichtbar ist
     if( [SekhmetUeberlagerung handleKeyEvent: event inView: self]) return; // SekhVet Paket CJ: "<" / "y" schalten den Stapel
@@ -3385,6 +3387,13 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
 {
     if( CGCursorIsVisible() == NO && lensTexture == nil) return; //For Synergy compatibility
     if ([self eventToPlugins:event]) return;
+    if( [self sekhmetZweiKlickSchluckt]) // SekhVet Paket GR: mouse-up of the finishing click; its mouse-down did nothing else either
+    {
+        [self sekhmetSetZweiKlickSchluckt: NO];
+        mouseDragging = NO;
+        [self setNeedsDisplay: YES];
+        return;
+    }
     
     mouseDragging = NO;
     [self sekhmetTextMouseUp]; // SekhVet Paket FR: a new text opens its entry field right away
@@ -3462,6 +3471,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                     }
                 }
                 
+                [self sekhmetZweiKlickNachMouseUp: tool]; // SekhVet Paket GR: click without dragging waits for the second click
                 [self deleteInvalidROIs];
                 
                 [self setNeedsDisplay:YES];
@@ -4044,6 +4054,8 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     if( avoidMouseMovedRecursive)
         return;
     
+    [self sekhmetZweiKlickVerfolgen]; // SekhVet Paket GR: rubber band of a two-click length
+    
     avoidMouseMovedRecursive = YES;
     
     NSPoint eventLocation = [[self window] mouseLocationOutsideOfEventStream];
@@ -4281,6 +4293,95 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     }
 }
 
+// SekhVet 1.2.1 (Paket GR, 13.12.2026): length measurement with two clicks, switched in Vet Tools > Display >
+// Measurements (default off = drag as before; dragging also works when it is on). First click = start point; if the mouse is
+// released without dragging, the line follows the mouse with the running length; the second click sets the end point.
+// Esc, another tool or another image cancels. The end point goes through the same ROI path as dragging (mouseRoiDragged:,
+// Shift = horizontal/vertical), so the length is computed exactly as for a dragged measurement.
+NSString * const SekhmetLaengeZweiKlicksKey = @"SekhmetLaengeZweiKlicks";
+static char sekhmetZweiKlickWartetKey;     // ROI waiting for its second click
+static char sekhmetZweiKlickKandidatKey;   // ROI created by the current mouse-down (tMesure)
+static char sekhmetZweiKlickSchluckenKey;  // the finishing click: its drag and mouse-up must not move the finished line
+
+- (BOOL) sekhmetZweiKlickSchluckt { return [objc_getAssociatedObject( self, &sekhmetZweiKlickSchluckenKey) boolValue]; }
+- (void) sekhmetSetZweiKlickSchluckt:(BOOL) j { objc_setAssociatedObject( self, &sekhmetZweiKlickSchluckenKey, j ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+
+- (ROI*) sekhmetZweiKlickWartet { return objc_getAssociatedObject( self, &sekhmetZweiKlickWartetKey); }
+- (void) sekhmetSetZweiKlickWartet:(ROI*) r { objc_setAssociatedObject( self, &sekhmetZweiKlickWartetKey, r, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+
+- (NSPoint) sekhmetMausImBild
+{
+    NSPoint p = [self convertPoint: [[self window] mouseLocationOutsideOfEventStream] fromView: nil];
+    return [self ConvertFromNSView2GL: p];
+}
+
+// Cancel: the waiting line gets length 0 and is removed like any invalid ROI (also its aliases on other images).
+- (BOOL) sekhmetZweiKlickAbbrechen
+{
+    ROI *r = [[[self sekhmetZweiKlickWartet] retain] autorelease];
+    if( r == nil) return NO;
+    [self sekhmetSetZweiKlickWartet: nil];
+    if( [[r points] count] >= 2)
+        [[[r points] lastObject] setPoint: [[[r points] objectAtIndex: 0] point]];
+    [r setROIMode: ROI_selected];
+    [self deleteInvalidROIs];
+    [self setNeedsDisplay: YES];
+    return YES;
+}
+
+// Mouse moved: the end point follows the mouse (rubber band with the running length).
+- (void) sekhmetZweiKlickVerfolgen
+{
+    ROI *r = [self sekhmetZweiKlickWartet];
+    if( r == nil) return;
+    if( [curRoiList containsObject: r] == NO || currentTool != tMesure || [r ROImode] != ROI_drawing)
+    {
+        [self sekhmetZweiKlickAbbrechen];
+        return;
+    }
+    [r mouseRoiDragged: [self sekhmetMausImBild] : (unsigned int) [[NSApp currentEvent] modifierFlags] : scaleValue];
+    [self setNeedsDisplay: YES];
+}
+
+// Second click: set the end point and finish. YES = the click is used up.
+- (BOOL) sekhmetZweiKlickBeenden:(NSEvent*) event
+{
+    ROI *r = [[[self sekhmetZweiKlickWartet] retain] autorelease];
+    if( r == nil) return NO;
+    if( [curRoiList containsObject: r] == NO || currentTool != tMesure || [r ROImode] != ROI_drawing)
+    {
+        [self sekhmetZweiKlickAbbrechen];
+        return NO; // the click goes on as usual (other tool, other image)
+    }
+    [self sekhmetSetZweiKlickWartet: nil];
+    [self sekhmetSetZweiKlickSchluckt: YES]; // mouseDragged:/mouseUp: of this click: otherwise a jitter moves the finished line (stale drag offset)
+    NSPoint pt = [self ConvertFromNSView2GL: [self convertPoint: [event locationInWindow] fromView: nil]];
+    [r mouseRoiDragged: pt : (unsigned int) [event modifierFlags] : scaleValue];
+    [r mouseRoiUp: pt scaleValue: scaleValue];   // ROI_drawing -> ROI_selected, length recomputed
+    if( [r ROImode] == ROI_selected)
+        [[NSNotificationCenter defaultCenter] postNotificationName: OsirixROISelectedNotification object: r userInfo: nil];
+    [self deleteInvalidROIs];                    // second click on the first point = length 0 = gone, as with dragging
+    [self setNeedsDisplay: YES];
+    return YES;
+}
+
+// Mouse up after the first click: without dragging the measurement keeps drawing and waits for the second click.
+- (void) sekhmetZweiKlickNachMouseUp:(ToolMode) tool
+{
+    ROI *r = [[objc_getAssociatedObject( self, &sekhmetZweiKlickKandidatKey) retain] autorelease];
+    objc_setAssociatedObject( self, &sekhmetZweiKlickKandidatKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if( r == nil || tool != tMesure) return;
+    if( [self is2DViewer] == NO) return; // 2D viewer only: MPR/CPR views are not tested with it
+    if( [[NSUserDefaults standardUserDefaults] boolForKey: SekhmetLaengeZweiKlicksKey] == NO) return;
+    if( [curRoiList containsObject: r] == NO || [[r points] count] != 2) return;
+    NSPoint a = [[[r points] objectAtIndex: 0] point], b = [[[r points] objectAtIndex: 1] point];
+    float bildschirm = hypotf( a.x - b.x, a.y - b.y) * scaleValue; // distance on screen (points)
+    if( bildschirm >= 4) return; // dragged: finished as before
+    [r setROIMode: ROI_drawing];
+    [self sekhmetSetZweiKlickWartet: r];
+    [self setNeedsDisplay: YES];
+}
+
 - (void) mouseDown:(NSEvent *)event
 {
     if( CGCursorIsVisible() == NO && lensTexture == nil) return; //For Synergy compatibility
@@ -4295,6 +4396,8 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     }
     if( [self is2DViewer] && [[self window] firstResponder] != self) [[self window] makeFirstResponder: self]; // SekhVet: geklickte Kachel wird Key-View (Horos tut das nur bei Rechtsklick)
     if ([self eventToPlugins:event]) return;
+    [self sekhmetSetZweiKlickSchluckt: NO]; // SekhVet Paket GR: a lost mouse-up must not swallow the next drag
+    if( [self sekhmetZweiKlickBeenden: event]) return; // SekhVet Paket GR: second click of a two-click length
     
     currentMouseEventTool = -1;
     
@@ -4850,6 +4953,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
                                 [[self windowController] bringToFrontROI: aNewROI];
                                 
                                 drawingROI = [aNewROI mouseRoiDown: tempPt :scaleValue];
+                                if( tool == tMesure) objc_setAssociatedObject( self, &sekhmetZweiKlickKandidatKey, aNewROI, OBJC_ASSOCIATION_RETAIN_NONATOMIC); // SekhVet Paket GR
                                 
                                 if( drawingROI == NO)
                                 {
@@ -5286,6 +5390,7 @@ NSInteger studyCompare(ViewerController *v1, ViewerController *v2, void *context
     if( CGCursorIsVisible() == NO && lensTexture == nil) return; //For Synergy compatibility
     
     if ([self eventToPlugins:event]) return;
+    if( [self sekhmetZweiKlickSchluckt]) return; // SekhVet Paket GR: drag of the finishing click
     
     [self deleteLens];
     

@@ -316,6 +316,11 @@ NSInteger sortROIByName(id roi1, id roi2, void *context)
 @end
 
 
+// SekhVet 1.2.1 (Paket GR, Review 17.12.2026): implemented in DCMView.m.
+@interface DCMView (SekhmetZweiKlick)
+- (BOOL) sekhmetZweiKlickAbbrechen;
+@end
+
 @interface ViewerController (Private)
 
 -(NSMenu*)contextualMenu;
@@ -13315,6 +13320,13 @@ static float oldsetww, oldsetwl;
 
 - (void) saveROI:(long) mIndex
 {
+    // SekhVet 1.2.1 (Paket GR, Review 17.12.2026): a two-click length still waiting for its second click is not a measurement.
+    // Closing the viewer, loading another series or any ROI command saves the ROI lists; without this the half line (end point
+    // = last mouse position, plausible length) was stored and showed up in the ROI SR, the measurement navigator and the report.
+    for( DCMView *v in [seriesView imageViews])
+        [v sekhmetZweiKlickAbbrechen];
+    [imageView sekhmetZweiKlickAbbrechen];
+    
     DicomStudy *study = [[fileList[ mIndex] objectAtIndex:0] valueForKeyPath: @"series.study"];
     NSArray *roisArray = [[[study roiSRSeries] valueForKey: @"images"] allObjects];
     

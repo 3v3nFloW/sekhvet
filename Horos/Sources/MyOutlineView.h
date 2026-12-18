@@ -55,4 +55,5 @@
 - (NSArray*) allColumns __deprecated; // just use tableColumns
 
 - (void) sekhmetSelectRowForFiles:(NSArray*) fileArray atPoint:(NSPoint) p;
++ (void) sekhmetAuswahlFuerTabelle:(NSTableView*) t; // SekhVet Paket GQ
 @end

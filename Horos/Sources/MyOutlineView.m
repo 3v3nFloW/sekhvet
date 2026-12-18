@@ -37,6 +37,7 @@
 
 
 #import "MyOutlineView.h"
+#import <objc/runtime.h> // SekhVet Paket GQ: object_setClass
 #import "BrowserController.h"
 #import "DicomDatabase.h"
 #import "DicomStudy.h"
@@ -44,7 +45,91 @@
 #import "SekhmetDisplayPanel.h" // SekhVet Paket N
 #import "SekhmetImport.h"
 
+// SekhVet 1.2.1 (Paket GQ, 14.12.2026): the selected study stays visible while you look at the preview.
+// A click into the preview takes the focus from the list; macOS then draws the selection in a pale grey that is hard to see,
+// above all in Dark Mode. Without the focus (or when another window is in front) the selected rows now look exactly as with
+// the focus: the system selection colour (accent blue) with white text (the cells get the emphasized background style).
+// 17.12.2026 after the first test build: a petrol tint was hard to see -- "es sollte so blau bleiben".
+static BOOL SekhmetListeHatFokus( NSTableView *tv)
+{
+    NSWindow *w = [tv window];
+    return w && [w isKeyWindow] && [w firstResponder] == tv;
+}
+
+// Cells of a selected row without the focus: emphasized style = white text, as in the active selection.
+static void SekhmetAuswahlZelle( NSTableView *tv, NSCell *cell, NSInteger row)
+{
+    if( !SekhmetListeHatFokus( tv) && [tv isRowSelected: row] && [cell respondsToSelector: @selector(setBackgroundStyle:)])
+        [cell setBackgroundStyle: NSBackgroundStyleEmphasized];
+}
+static BOOL SekhmetAuswahlOhneFokus( NSTableView *tv, NSRect clipRect)
+{
+    if( SekhmetListeHatFokus( tv))
+        return NO; // list has the focus: system colour
+    
+    NSIndexSet *sel = [tv selectedRowIndexes];
+    if( sel.count == 0)
+        return YES;
+    
+    NSColor *c = [NSColor alternateSelectedControlColor];
+    if( @available( macOS 10.14, *))
+        c = [NSColor selectedContentBackgroundColor]; // the active selection colour (follows the accent colour)
+    [c setFill];
+    
+    NSRange rows = [tv rowsInRect: clipRect];
+    for( NSInteger row = rows.location; row < (NSInteger) NSMaxRange( rows); row++)
+    {
+        if( [sel containsIndex: row])
+            NSRectFillUsingOperation( NSIntersectionRect( [tv rectOfRow: row], clipRect), NSCompositingOperationSourceOver);
+    }
+    return YES;
+}
+
+// The comparative list (earlier studies) is a plain NSTableView from MainMenu.xib; BrowserController gives it this class
+// at start (object_setClass, no new instance variables) so that it keeps its selection visible in the same way.
+@interface SekhmetVergleichsTabelle : NSTableView
+@end
+
+@implementation SekhmetVergleichsTabelle
+- (NSCell*) preparedCellAtColumn:(NSInteger) column row:(NSInteger) row
+{
+    NSCell *cell = [super preparedCellAtColumn: column row: row];
+    SekhmetAuswahlZelle( self, cell, row);
+    return cell;
+}
+- (void) highlightSelectionInClipRect:(NSRect) clipRect
+{
+    if( !SekhmetAuswahlOhneFokus( self, clipRect))
+        [super highlightSelectionInClipRect: clipRect];
+}
+- (BOOL) becomeFirstResponder { BOOL r = [super becomeFirstResponder]; [self setNeedsDisplay: YES]; return r; }
+- (BOOL) resignFirstResponder { BOOL r = [super resignFirstResponder]; [self setNeedsDisplay: YES]; return r; }
+@end
+
 @implementation MyOutlineView
+
+// SekhVet 1.2.1 (Paket GQ): see SekhmetAuswahlOhneFokus above.
+- (NSCell*) preparedCellAtColumn:(NSInteger) column row:(NSInteger) row
+{
+    NSCell *cell = [super preparedCellAtColumn: column row: row];
+    SekhmetAuswahlZelle( self, cell, row);
+    return cell;
+}
+
+- (void) highlightSelectionInClipRect:(NSRect) clipRect
+{
+    if( !SekhmetAuswahlOhneFokus( self, clipRect))
+        [super highlightSelectionInClipRect: clipRect];
+}
+
+- (BOOL) becomeFirstResponder { BOOL r = [super becomeFirstResponder]; [self setNeedsDisplay: YES]; return r; }
+- (BOOL) resignFirstResponder { BOOL r = [super resignFirstResponder]; [self setNeedsDisplay: YES]; return r; }
+
++ (void) sekhmetAuswahlFuerTabelle:(NSTableView*) t
+{
+    if( t && [t class] == [NSTableView class])
+        object_setClass( t, [SekhmetVergleichsTabelle class]);
+}
 
 // SekhVet Paket N: Zeilen der Datenbankliste je Modalitaet toenen. Im Hintergrund gezeichnet, also unter
 // Auswahl und Zellen; markierte Zeilen behalten die Systemfarbe.

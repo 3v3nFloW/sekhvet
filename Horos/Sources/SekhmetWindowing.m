@@ -12,6 +12,7 @@
 #import "DCM.h"
 #import "Notifications.h"
 #include "SekhmetTesthaken.h"
+#import "SekhmetFensterRegel.h"   // SekhVet Paket GN: the decision itself (lung only for a series named lung), tested on its own
 
 // SekhVet Paket CS: what a rule last set per series -- [ [seriesInstanceUID, wl, ww], ... ], newest last, bounded.
 // A series whose saved window differs from it was changed by the user and is left alone on open.
@@ -46,7 +47,9 @@ static NSDictionary* sekhmetRule( NSString *modality, NSString *keywords, float 
             sekhmetRule( @"CT", @"LUNG|Lunge|Bl64|Bl57|FC81|FC85|FC86", -500, 1400, @"Lung"),
             sekhmetRule( @"CT", @"Bone|Knochen|Osso|KF |Br64|Br69|Hr64|Hr68|BONEPLUS|EDGE|FC30|FC31|FC35|stitch", 700, 5000, @"Bone (vet)"),
             sekhmetRule( @"CT", @"", 40, 400, @"Soft tissue"),
-            sekhmetRule( @"MR", @"", 400, 800, @"MR (as ImagoPilot)"),
+            // SekhVet Paket GN (16.12.2026): MR 1000/2500 as in the owner's own list and SekhVet To-Go (one rule set for the
+            // SekhVet Family); was 400/800 "MR (as ImagoPilot)". A saved rule list keeps its values.
+            sekhmetRule( @"MR", @"", 1000, 2500, @"MRI"),
             nil];
 }
 
@@ -121,36 +124,40 @@ static NSDictionary* sekhmetRule( NSString *modality, NSString *keywords, float 
     return [m uppercaseString];
 }
 
+// SekhVet Paket GN: the series name on its own -- the lung window needs a series named lung
++ (NSString*) seriesNameForViewer:(ViewerController*) v
+{
+    NSString *n = nil;
+    @try { n = [[v currentSeries] valueForKey: @"name"]; } @catch (NSException *e) { }
+    return [n isKindOfClass: [NSString class]] ? n : @"";
+}
+
 + (NSDictionary*) ruleForViewer:(ViewerController*) v
 {
-    return [self ruleForModality: [self modalityForViewer: v] kernel: [self kernelForViewer: v] description: [self descriptionForViewer: v] onOpen: NO];
+    return [self ruleForModality: [self modalityForViewer: v] kernel: [self kernelForViewer: v] description: [self descriptionForViewer: v]
+                      seriesName: [self seriesNameForViewer: v] onOpen: NO];
 }
 
 // SekhVet Paket CS: the documented priority -- the convolution kernel decides. If the series has a kernel, the keywords
 // are compared with the kernel ONLY: a study called "Thorax Lunge" no longer puts its soft-kernel series into the lung
 // window; they fall through to the rule without keywords. Only without a kernel (e.g. CBCT, radiographs) the
 // description (study/series name, body part) is searched as before.
-// onOpen is kept for the callers; the built-in MR rule (400/800) applies on open as before (owner's decision).
+// onOpen is kept for the callers; the built-in MR rule applies on open as before (owner's decision; 1000/2500 since Paket GN).
+// SekhVet Paket GN: decision in SekhmetFensterRegel.h. seriesName = the window a series opens in (a lung rule needs a
+// series named lung, otherwise bone); nil = classification for the opening protocols (kernel alone, as before).
++ (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description seriesName:(NSString*) seriesName onOpen:(BOOL) onOpen
+{
+    return sekhmetWindowRule( [[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetWLWWRulesKey], modality, kernel, description, seriesName);
+}
+
 + (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description onOpen:(BOOL) onOpen
 {
-    modality = [modality uppercaseString];
-    if( modality.length == 0) return nil;
-    if( description == nil) description = @"";
-    kernel = [kernel stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-    NSString *text = kernel.length ? kernel : description;
-    for( NSDictionary *r in [[NSUserDefaults standardUserDefaults] arrayForKey: SekhmetWLWWRulesKey])
-    {
-        NSString *rm = [[r objectForKey: @"modality"] uppercaseString];
-        if( rm.length && [modality rangeOfString: rm].location == NSNotFound) continue;
-        NSString *kw = [r objectForKey: @"keywords"];
-        if( kw.length == 0) return r;
-        for( NSString *k in [kw componentsSeparatedByString: @"|"])
-        {
-            NSString *t = [k stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceCharacterSet]];
-            if( t.length && [text rangeOfString: t options: NSCaseInsensitiveSearch].location != NSNotFound) return r;
-        }
-    }
-    return nil;
+    return [self ruleForModality: modality kernel: kernel description: description seriesName: nil onOpen: onOpen];
+}
+
++ (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description seriesName:(NSString*) seriesName
+{
+    return [self ruleForModality: modality kernel: kernel description: description seriesName: seriesName onOpen: NO];
 }
 
 + (NSDictionary*) ruleForModality:(NSString*) modality kernel:(NSString*) kernel description:(NSString*) description
@@ -245,7 +252,8 @@ static BOOL sekhmetWLWWNear( float a, float b)
 {
     if( v == nil || [v imageView] == nil) return NO;
     NSString *modality = [self modalityForViewer: v];
-    NSDictionary *r = [self ruleForModality: modality kernel: [self kernelForViewer: v] description: [self descriptionForViewer: v] onOpen: onOpen];
+    NSDictionary *r = [self ruleForModality: modality kernel: [self kernelForViewer: v] description: [self descriptionForViewer: v]
+                                 seriesName: [self seriesNameForViewer: v] onOpen: onOpen];
     if( r == nil) return NO;
     float wl = [[r objectForKey: @"wl"] floatValue], ww = [[r objectForKey: @"ww"] floatValue];
     if( ww <= 0) return NO;

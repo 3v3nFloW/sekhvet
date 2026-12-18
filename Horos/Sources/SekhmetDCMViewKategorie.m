@@ -16,6 +16,7 @@
 #import "Notifications.h"
 #import "MPRDCMView.h"         // SekhVet Paket GA: text straight onto the MPR image
 #import "MPRController.h"
+#import "SekhmetTextStil.h"      // SekhVet Paket GT: font, style, size and colour of a text
 
 @implementation DCMView (SekhVet)
 
@@ -389,6 +390,15 @@ static void ezPruefe( BOOL ok, NSString *text)
 - (BOOL) canBecomeMainWindow { return NO; }
 @end
 
+// SekhVet Paket GT: the "Text Style" window next to the entry field. It never becomes key, so typing stays in the field.
+@interface SekhmetTextStilPanel : NSPanel
+@end
+
+@implementation SekhmetTextStilPanel
+- (BOOL) canBecomeKeyWindow { return NO; }
+- (BOOL) canBecomeMainWindow { return NO; }
+@end
+
 @interface SekhmetTextEditor : NSObject <NSTextFieldDelegate>
 {
 @public
@@ -397,6 +407,18 @@ static void ezPruefe( BOOL ok, NSString *text)
     ROI *roi;
     DCMView *view;
     BOOL isNew, done;
+    // SekhVet Paket GT
+    NSView *box;
+    SekhmetTextStilPanel *stilPanel;
+    NSPopUpButton *familiePopup;
+    NSSegmentedControl *stilKnoepfe;
+    NSTextField *groesseText;
+    NSStepper *groesseStepper;
+    NSMutableArray *farbKnoepfe;
+    BOOL stilGeaendert, farbPanelOffen;
+    int altStil;
+    float altDicke;
+    RGBColor altFarbe;
 }
 - (void) finish:(BOOL) keep giveFocusBack:(BOOL) focus;
 @end
@@ -426,13 +448,13 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
 
 - (NSFont*) font
 {
-    return [NSFont fontWithName: @"Helvetica" size: 12.0 + roi.thickness * 2];   // the font ROI.m uses for tText
+    return SekhmetTextFont( roi.sekhmetTextStil, 12.0 + roi.thickness * 2);   // the font ROI.m uses for tText (SekhVet Paket GT: with its style)
 }
 
 - (NSRect) frameForText:(NSString*) s
 {
     NSString *measure = [s length] ? s : [field placeholderString];
-    CGFloat w = MAX( 140, ceil( [measure sizeWithAttributes: @{ NSFontAttributeName: [self font]}].width) + 28);
+    CGFloat w = MAX( 140, ceil( [measure sizeWithAttributes: @{ NSFontAttributeName: [self font]}].width) + 28 + 52);   // SekhVet Paket GT: + the "Aa" button on the right and as much on the left, so the field stays centred on the text
     CGFloat h = ceil( [[self font] ascender] - [[self font] descender] + [[self font] leading]) + 10;
     NSRect visible = [[[view window] screen] visibleFrame];
     if( NSWidth( visible) > 0) w = MIN( w, NSWidth( visible) - 20);
@@ -447,6 +469,9 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
         roi = [r retain];
         view = [v retain];
         isNew = n;
+        altStil = roi.sekhmetTextStil;   // SekhVet Paket GT: Esc on an existing text takes back a style change
+        altDicke = roi.thickness;
+        altFarbe = roi.rgbcolor;
 
         RGBColor c = roi.rgbcolor;
         NSColor *textColor = [NSColor colorWithDeviceRed: c.red / 65535. green: c.green / 65535. blue: c.blue / 65535. alpha: 1];
@@ -475,15 +500,28 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
         [panel setHasShadow: YES];
         [panel setHidesOnDeactivate: YES];
 
-        NSView *box = [[[NSView alloc] initWithFrame: NSMakeRect( 0, 0, NSWidth( f), NSHeight( f))] autorelease];
+        box = [[NSView alloc] initWithFrame: NSMakeRect( 0, 0, NSWidth( f), NSHeight( f))];
         [box setWantsLayer: YES];
         box.layer.backgroundColor = [[NSColor colorWithDeviceWhite: 0 alpha: 0.8] CGColor];
         box.layer.cornerRadius = 4;
         box.layer.borderWidth = 1;
         box.layer.borderColor = [textColor CGColor];
-        [field setFrame: NSInsetRect( [box bounds], 6, 4)];
+        NSRect ff = NSInsetRect( [box bounds], 6 + 26, 4);   // SekhVet Paket GT: room for the "Aa" button, symmetric: the typed text sits where the text lands
+        [field setFrame: ff];
         [field setAutoresizingMask: NSViewWidthSizable | NSViewHeightSizable];
         [box addSubview: field];
+
+        // SekhVet Paket GT: "Aa" opens the window for font, style, size and colour
+        NSButton *aa = [[[NSButton alloc] initWithFrame: NSMakeRect( NSWidth( f) - 30, round( (NSHeight( f) - 20) / 2), 26, 20)] autorelease];
+        [aa setBordered: NO];
+        [aa setButtonType: NSButtonTypeMomentaryChange];
+        [aa setAttributedTitle: [[[NSAttributedString alloc] initWithString: @"Aa" attributes: @{ NSFontAttributeName: [NSFont boldSystemFontOfSize: 12], NSForegroundColorAttributeName: [NSColor colorWithDeviceWhite: 0.85 alpha: 1]}] autorelease]];
+        [aa setRefusesFirstResponder: YES];
+        [aa setTarget: self];
+        [aa setAction: @selector(stilFensterUmschalten:)];
+        [aa setToolTip: NSLocalizedString( @"Font, style, size and colour of the text", @"SekhVet: tooltip of the Aa button in the text annotation field")];
+        [aa setAutoresizingMask: NSViewMinXMargin | NSViewMinYMargin | NSViewMaxYMargin];
+        [box addSubview: aa];
         [panel setContentView: box];
 
         NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
@@ -498,6 +536,9 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
 {
     [[NSNotificationCenter defaultCenter] removeObserver: self];
     [field setDelegate: nil];
+    [stilPanel release];      // SekhVet Paket GT
+    [farbKnoepfe release];
+    [box release];
     [field release];
     [panel release];
     [roi release];
@@ -516,6 +557,285 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
 - (void) controlTextDidChange:(NSNotification*) note
 {
     [panel setFrame: [self frameForText: [field stringValue]] display: YES];
+    [self stilPanelPlatzieren];   // SekhVet Paket GT
+}
+
+#pragma mark SekhVet Paket GT: the "Text Style" window
+
+static NSArray *sekhmetTextFarben( void)   // the swatches: white, yellow, orange, red, green, cyan, blue, black
+{
+    return @[ [NSColor colorWithDeviceRed: 1 green: 1 blue: 1 alpha: 1], [NSColor colorWithDeviceRed: 1 green: 1 blue: 0 alpha: 1],
+              [NSColor colorWithDeviceRed: 1 green: 0.6 blue: 0 alpha: 1], [NSColor colorWithDeviceRed: 1 green: 0.15 blue: 0.15 alpha: 1],
+              [NSColor colorWithDeviceRed: 0.2 green: 0.85 blue: 0.2 alpha: 1], [NSColor colorWithDeviceRed: 0.2 green: 0.9 blue: 1 alpha: 1],
+              [NSColor colorWithDeviceRed: 0.2 green: 0.45 blue: 1 alpha: 1], [NSColor colorWithDeviceRed: 0 green: 0 blue: 0 alpha: 1]];
+}
+
+static NSTextField *sekhmetTextEtikett( NSString *s, NSRect r)
+{
+    NSTextField *t = [NSTextField labelWithString: s];
+    [t setFrame: r];
+    [t setAlignment: NSTextAlignmentRight];
+    return t;
+}
+
+- (NSColor*) roiFarbe
+{
+    RGBColor c = roi.rgbcolor;
+    return [NSColor colorWithDeviceRed: c.red / 65535. green: c.green / 65535. blue: c.blue / 65535. alpha: 1];
+}
+
+- (void) baueStilPanel
+{
+    CGFloat W = 292, H = 138, x = 74, y;
+    stilPanel = [[SekhmetTextStilPanel alloc] initWithContentRect: NSMakeRect( 0, 0, W, H)
+                                                        styleMask: NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskUtilityWindow | NSWindowStyleMaskNonactivatingPanel
+                                                          backing: NSBackingStoreBuffered defer: NO];
+    [stilPanel setTitle: NSLocalizedString( @"Text Style", @"SekhVet: window for font, style, size and colour of a text annotation")];
+    [stilPanel setReleasedWhenClosed: NO];
+    [stilPanel setHidesOnDeactivate: YES];
+    [stilPanel setBecomesKeyOnlyIfNeeded: YES];
+    NSView *c = [stilPanel contentView];
+
+    y = H - 32;   // colour: eight swatches and "..." for the macOS colour picker
+    [c addSubview: sekhmetTextEtikett( NSLocalizedString( @"Color:", nil), NSMakeRect( 8, y + 2, x - 14, 17))];
+    farbKnoepfe = [[NSMutableArray alloc] init];
+    NSArray *farben = sekhmetTextFarben();
+    for( NSUInteger i = 0; i < [farben count]; i++)
+    {
+        NSButton *f = [[[NSButton alloc] initWithFrame: NSMakeRect( x + i * 23, y, 19, 19)] autorelease];
+        [f setBordered: NO];
+        [f setTitle: @""];
+        [f setWantsLayer: YES];
+        f.layer.backgroundColor = [[farben objectAtIndex: i] CGColor];
+        f.layer.cornerRadius = 4;
+        f.layer.borderWidth = 1;
+        f.layer.borderColor = [[NSColor colorWithDeviceWhite: 0.5 alpha: 1] CGColor];
+        [f setTag: i];
+        [f setTarget: self];
+        [f setAction: @selector(farbeGewaehlt:)];
+        [c addSubview: f];
+        [farbKnoepfe addObject: f];
+    }
+    NSButton *mehr = [NSButton buttonWithTitle: @"\u2026" target: self action: @selector(farbPanelOeffnen:)];
+    [mehr setFrame: NSMakeRect( x + [farben count] * 23, y - 3, 30, 24)];
+    [mehr setToolTip: NSLocalizedString( @"More colours", @"SekhVet: opens the macOS colour picker for a text annotation")];
+    [c addSubview: mehr];
+
+    y -= 30;   // font
+    [c addSubview: sekhmetTextEtikett( NSLocalizedString( @"Font:", nil), NSMakeRect( 8, y + 4, x - 14, 17))];
+    familiePopup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect( x - 3, y, 150, 25) pullsDown: NO] autorelease];
+    [familiePopup addItemsWithTitles: SekhmetTextFamilienAnzeige()];
+    [familiePopup setTarget: self];
+    [familiePopup setAction: @selector(stilGewaehlt:)];
+    [c addSubview: familiePopup];
+
+    y -= 30;   // bold, italic, underline
+    [c addSubview: sekhmetTextEtikett( NSLocalizedString( @"Style:", nil), NSMakeRect( 8, y + 4, x - 14, 17))];
+    stilKnoepfe = [NSSegmentedControl segmentedControlWithLabels: @[ @"B", @"I", @"U"] trackingMode: NSSegmentSwitchTrackingSelectAny target: self action: @selector(stilGewaehlt:)];
+    [stilKnoepfe setFrame: NSMakeRect( x, y + 1, 120, 24)];
+    NSArray *symbole = @[ @"bold", @"italic", @"underline"];
+    NSArray *tips = @[ NSLocalizedString( @"Bold", nil), NSLocalizedString( @"Italic", nil), NSLocalizedString( @"Underline", nil)];
+    for( int i = 0; i < 3; i++)
+    {
+        if( @available( macOS 11.0, *))
+        {
+            NSImage *bild = [NSImage imageWithSystemSymbolName: [symbole objectAtIndex: i] accessibilityDescription: [tips objectAtIndex: i]];
+            if( bild) { [stilKnoepfe setImage: bild forSegment: i]; [stilKnoepfe setLabel: @"" forSegment: i]; }
+        }
+        [stilKnoepfe setToolTip: [tips objectAtIndex: i] forSegment: i];
+        [stilKnoepfe setWidth: 36 forSegment: i];
+    }
+    [c addSubview: stilKnoepfe];
+
+    y -= 30;   // size: 14 ... 52 pt in steps of 2 (the ROI thickness 1 ... 20)
+    [c addSubview: sekhmetTextEtikett( NSLocalizedString( @"Size:", nil), NSMakeRect( 8, y + 4, x - 14, 17))];
+    groesseText = [NSTextField labelWithString: @""];
+    [groesseText setFrame: NSMakeRect( x, y + 4, 48, 17)];
+    [c addSubview: groesseText];
+    groesseStepper = [[[NSStepper alloc] initWithFrame: NSMakeRect( x + 50, y + 1, 19, 27)] autorelease];
+    [groesseStepper setMinValue: 14];
+    [groesseStepper setMaxValue: 52];
+    [groesseStepper setIncrement: 2];
+    [groesseStepper setValueWraps: NO];
+    [groesseStepper setTarget: self];
+    [groesseStepper setAction: @selector(groesseGewaehlt:)];
+    [c addSubview: groesseStepper];
+
+    [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(stilPanelGeht:) name: NSWindowWillCloseNotification object: stilPanel];
+}
+
+- (void) aktualisiereStilPanel
+{
+    if( stilPanel == nil) return;
+    int s = roi.sekhmetTextStil;
+    NSUInteger fam = s & SekhmetTextStilFamilie;
+    [familiePopup selectItemAtIndex: fam < [[familiePopup itemArray] count] ? fam : 0];
+    [stilKnoepfe setSelected: (s & SekhmetTextStilFett) != 0 forSegment: 0];
+    [stilKnoepfe setSelected: (s & SekhmetTextStilKursiv) != 0 forSegment: 1];
+    [stilKnoepfe setSelected: (s & SekhmetTextStilUnterstrichen) != 0 forSegment: 2];
+    int pt = (int) lround( 12.0 + roi.thickness * 2);
+    [groesseStepper setIntValue: pt];
+    [groesseText setStringValue: [NSString stringWithFormat: @"%d pt", pt]];
+    RGBColor rc = roi.rgbcolor;
+    NSArray *farben = sekhmetTextFarben();
+    for( NSButton *f in farbKnoepfe)
+    {
+        NSColor *fc = [farben objectAtIndex: [f tag]];
+        BOOL gleich = fabs( [fc redComponent] * 65535 - rc.red) < 300 && fabs( [fc greenComponent] * 65535 - rc.green) < 300 && fabs( [fc blueComponent] * 65535 - rc.blue) < 300;
+        f.layer.borderWidth = gleich ? 2.5 : 1;
+        f.layer.borderColor = [(gleich ? [NSColor controlAccentColor] : [NSColor colorWithDeviceWhite: 0.5 alpha: 1]) CGColor];
+    }
+}
+
+- (void) stilPanelPlatzieren
+{
+    if( stilPanel == nil || ![stilPanel isVisible]) return;
+    NSRect p = [panel frame], s = [stilPanel frame];
+    NSRect sichtbar = [[[view window] screen] visibleFrame];
+    s.origin.x = NSMaxX( p) + 8;
+    if( NSWidth( sichtbar) > 0 && NSMaxX( s) > NSMaxX( sichtbar)) s.origin.x = NSMinX( p) - 8 - NSWidth( s);   // no room on the right: on the left
+    s.origin.y = NSMaxY( p) - NSHeight( s);
+    if( NSHeight( sichtbar) > 0) s.origin.y = MIN( MAX( s.origin.y, NSMinY( sichtbar)), NSMaxY( sichtbar) - NSHeight( s));
+    [stilPanel setFrameOrigin: s.origin];
+}
+
+- (void) stilFensterUmschalten:(id) sender
+{
+    if( done) return;
+    if( stilPanel && [stilPanel isVisible])
+    {
+        [[view window] removeChildWindow: stilPanel];
+        [stilPanel orderOut: nil];
+    }
+    else
+    {
+        if( stilPanel == nil) [self baueStilPanel];
+        [self aktualisiereStilPanel];
+        [[view window] addChildWindow: stilPanel ordered: NSWindowAbove];
+        [stilPanel orderFront: nil];
+        [self stilPanelPlatzieren];
+    }
+    if( [panel isVisible] && ![panel isKeyWindow]) [panel makeKeyWindow];   // keep typing in the field
+}
+
+- (void) stilPanelGeht:(NSNotification*) note   // its close button
+{
+    [[view window] removeChildWindow: stilPanel];
+}
+
+- (void) vorStilAenderung
+{
+    if( !isNew && !stilGeaendert) [[view windowController] addToUndoQueue: @"roi"];
+    stilGeaendert = YES;
+}
+
+- (void) nachStilAenderung
+{
+    [ROI saveDefaultSettings];   // remembered for the next text, also after a restart
+
+    NSColor *tc = [self roiFarbe];
+    NSFont *font = [self font];
+    [field setFont: font];
+    [field setTextColor: tc];
+    box.layer.borderColor = [tc CGColor];
+    NSTextView *ed = (NSTextView*) [field currentEditor];
+    if( [ed isKindOfClass: [NSTextView class]])
+    {
+        NSMutableDictionary *a = [[[ed typingAttributes] mutableCopy] autorelease];
+        [a setObject: font forKey: NSFontAttributeName];
+        [a setObject: tc forKey: NSForegroundColorAttributeName];
+        if( roi.sekhmetTextStil & SekhmetTextStilUnterstrichen) [a setObject: @(NSUnderlineStyleSingle) forKey: NSUnderlineStyleAttributeName];
+        else [a removeObjectForKey: NSUnderlineStyleAttributeName];
+        [[ed textStorage] setAttributes: a range: NSMakeRange( 0, [[ed textStorage] length])];
+        [ed setTypingAttributes: a];
+    }
+    [panel setFrame: [self frameForText: [field stringValue]] display: YES];
+    [self stilPanelPlatzieren];
+    [self aktualisiereStilPanel];
+    [view setNeedsDisplay: YES];
+}
+
+- (void) stilGewaehlt:(id) sender   // font popup or bold/italic/underline
+{
+    if( done) return;
+    int s = (int) [familiePopup indexOfSelectedItem] & SekhmetTextStilFamilie;
+    if( [stilKnoepfe isSelectedForSegment: 0]) s |= SekhmetTextStilFett;
+    if( [stilKnoepfe isSelectedForSegment: 1]) s |= SekhmetTextStilKursiv;
+    if( [stilKnoepfe isSelectedForSegment: 2]) s |= SekhmetTextStilUnterstrichen;
+    [self vorStilAenderung];
+    [roi setSekhmetTextStil: s globally: YES];
+    [self nachStilAenderung];
+}
+
+- (void) groesseGewaehlt:(NSStepper*) sender
+{
+    if( done) return;
+    [self vorStilAenderung];
+    [roi setThickness: ([sender intValue] - 12) / 2.0 globally: YES];   // recomputes the font and the texture
+    [self nachStilAenderung];
+}
+
+- (void) setzeFarbe:(NSColor*) c
+{
+    if( done || c == nil) return;
+    c = [c colorUsingColorSpace: [NSColorSpace deviceRGBColorSpace]];
+    if( c == nil) return;
+    RGBColor rgb = { (unsigned short) lround( [c redComponent] * 65535), (unsigned short) lround( [c greenComponent] * 65535), (unsigned short) lround( [c blueComponent] * 65535)};
+    [self vorStilAenderung];
+    [roi setColor: rgb globally: YES];   // tText: also the colour of the next text
+    [self nachStilAenderung];
+}
+
+- (void) farbeGewaehlt:(NSButton*) sender
+{
+    [self setzeFarbe: [sekhmetTextFarben() objectAtIndex: [sender tag]]];
+}
+
+- (void) farbPanelOeffnen:(id) sender
+{
+    if( done) return;
+    NSColorPanel *cp = [NSColorPanel sharedColorPanel];
+    [cp setShowsAlpha: NO];
+    [cp setColor: [self roiFarbe]];
+    [cp setTarget: self];
+    [cp setAction: @selector(farbeAusFarbPanel:)];
+    [cp setContinuous: YES];
+    if( !farbPanelOffen)
+    {
+        farbPanelOffen = YES;
+        [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(farbPanelGeht:) name: NSWindowWillCloseNotification object: cp];
+        [[NSNotificationCenter defaultCenter] addObserver: self selector: @selector(farbPanelVerliertKey:) name: NSWindowDidResignKeyNotification object: cp];
+    }
+    [cp orderFront: nil];
+}
+
+- (void) farbeAusFarbPanel:(NSColorPanel*) cp
+{
+    [self setzeFarbe: [cp color]];
+}
+
+// The colour picker may become key: then the entry field stays open. A click anywhere else still closes it and keeps the text.
+- (void) fokusPruefen
+{
+    if( done) return;
+    NSWindow *k = [NSApp keyWindow];
+    if( k == panel || (farbPanelOffen && k == [NSColorPanel sharedColorPanel])) return;
+    [self finish: YES giveFocusBack: NO];
+}
+
+- (void) farbPanelVerliertKey:(NSNotification*) note
+{
+    if( !done) [self performSelector: @selector(fokusPruefen) withObject: nil afterDelay: 0];
+}
+
+- (void) farbPanelGeht:(NSNotification*) note   // the picker is closed: back to typing
+{
+    NSColorPanel *cp = [NSColorPanel sharedColorPanel];
+    farbPanelOffen = NO;
+    [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowWillCloseNotification object: cp];
+    [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidResignKeyNotification object: cp];
+    if( [cp target] == self) { [cp setTarget: nil]; [cp setAction: NULL]; }
+    if( !done && [panel isVisible]) [panel makeKeyWindow];
 }
 
 - (BOOL) control:(NSControl*) control textView:(NSTextView*) textView doCommandBySelector:(SEL) sel
@@ -527,7 +847,9 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
 
 - (void) panelResignedKey:(NSNotification*) note   // a click into the viewer or another window keeps what was typed
 {
-    if( !done) [self finish: YES giveFocusBack: NO];
+    if( done) return;
+    if( farbPanelOffen) { [self performSelector: @selector(fokusPruefen) withObject: nil afterDelay: 0]; return; }   // SekhVet Paket GT: the colour picker took the focus
+    [self finish: YES giveFocusBack: NO];
 }
 
 - (void) viewerGoes:(NSNotification*) note
@@ -564,11 +886,25 @@ static NSPoint sekhmetTextScreenPoint( DCMView *v, NSPoint gl)
         }
         else if( isNew || (keep && [text length] == 0))   // new + Esc/empty, or an existing text emptied and kept: no empty label
             [self removeROI];
+        if( !keep && !isNew && stilGeaendert && [[view curRoiList] containsObject: roi])   // SekhVet Paket GT: Esc takes back the style of this text (the default for new texts stays)
+        {
+            [roi setColor: altFarbe globally: NO];
+            [roi setThickness: altDicke globally: NO];
+            [roi setSekhmetTextStil: altStil globally: NO];
+        }
     }
 
     [[NSNotificationCenter defaultCenter] removeObserver: self];
     [field setDelegate: nil];
     NSWindow *parent = [view window];
+    if( stilPanel) { [parent removeChildWindow: stilPanel]; [stilPanel orderOut: nil]; }   // SekhVet Paket GT
+    if( farbPanelOffen)
+    {
+        NSColorPanel *cp = [NSColorPanel sharedColorPanel];
+        if( [cp target] == self) { [cp setTarget: nil]; [cp setAction: NULL]; }
+        [cp orderOut: nil];
+        farbPanelOffen = NO;
+    }
     [parent removeChildWindow: panel];
     [panel orderOut: nil];
     if( focus && [parent isVisible])
@@ -1347,6 +1683,149 @@ static void sekhmetTMWeiter( SEL s, NSTimeInterval t)
         });
     });
 }
+#pragma mark - SekhVet Paket GT: test hook SEKHVET_TEXT_STIL_TEST=1 (optional SEKHVET_TEXT_STIL_KNOCKOUT=1: the archive drops the style)
+// Headless, no study needed: new texts take the remembered style, colour and size; a text archived together with a length
+// comes back with its style and the length intact (same archive layout); copy keeps the style; a text without style stays
+// Helvetica and archives as before; new arrows keep the arrow colour (no rotation). Restores the remembered defaults afterwards.
+static int sekhmetGTFail = 0;
+static void sekhmetGTPruefe( int n, BOOL ok, NSString *was)
+{
+    if( !ok) sekhmetGTFail++;
+    NSLog( @"Text-Stil-Test %d %@ - %@", n, ok ? @"OK" : @"FAIL", was);
+}
+
++ (void) sekhmetDebugTextStil
+{
+    // what is remembered now, restored at the end
+    ROI *alt = [[[ROI alloc] initWithType: tText :0.2 :0.2 :NSZeroPoint] autorelease];
+    ROI *altPfeil = [[[ROI alloc] initWithType: tArrow :0.2 :0.2 :NSZeroPoint] autorelease];
+    id altPfeilR = [[NSUserDefaults standardUserDefaults] objectForKey: @"SekhmetArrowColorR"];
+
+    int stil = 2 | SekhmetTextStilFett | SekhmetTextStilUnterstrichen;   // Avenir, bold, underlined
+    RGBColor rot = { 65535, 0, 0};
+    ROI *a = [[[ROI alloc] initWithType: tText :0.2 :0.2 :NSZeroPoint] autorelease];
+    [a setSekhmetTextStil: stil globally: YES];
+    [a setThickness: 6 globally: YES];   // 24 pt
+    [a setColor: rot globally: YES];
+    [a setName: @"GT-Test"];
+
+    NSDictionary *attr = [a valueForKey: @"stanStringAttrib"];
+    NSFont *f = [attr objectForKey: NSFontAttributeName];
+    sekhmetGTPruefe( 1, [[f familyName] isEqualToString: @"Avenir Next"] && ([[f fontDescriptor] symbolicTraits] & NSFontBoldTrait) && fabs( [f pointSize] - 24) < 0.01 && [attr objectForKey: NSUnderlineStyleAttributeName] != nil,
+                     [NSString stringWithFormat: @"Schrift des Texts: %@ %.0f pt, fett %d, unterstrichen %d", [f fontName], [f pointSize], (int) (([[f fontDescriptor] symbolicTraits] & NSFontBoldTrait) != 0), [attr objectForKey: NSUnderlineStyleAttributeName] != nil]);
+
+    ROI *b = [[[ROI alloc] initWithType: tText :0.2 :0.2 :NSZeroPoint] autorelease];
+    sekhmetGTPruefe( 2, b.sekhmetTextStil == stil && b.thickness == 6 && b.rgbcolor.red == 65535 && b.rgbcolor.green == 0 && b.rgbcolor.blue == 0,
+                     [NSString stringWithFormat: @"neuer Text uebernimmt Stil %d (soll %d), Dicke %.0f (6), Farbe %d/%d/%d (65535/0/0)", b.sekhmetTextStil, stil, b.thickness, b.rgbcolor.red, b.rgbcolor.green, b.rgbcolor.blue]);
+
+    ROI *m = [[[ROI alloc] initWithType: tMesure :0.2 :0.2 :NSZeroPoint] autorelease];
+    [[m points] addObject: [MyPoint point: NSMakePoint( 10, 20)]];
+    [[m points] addObject: [MyPoint point: NSMakePoint( 110, 70)]];
+    [m setName: @"GT-Kontrolle"];
+    ROI *ohne = [[[ROI alloc] initWithType: tText :0.2 :0.2 :NSZeroPoint] autorelease];
+    [ohne setSekhmetTextStil: 0 globally: NO];
+    [ohne setName: @"GT-ohne"];
+
+    NSArray *z = nil;
+    @try { z = [NSUnarchiver unarchiveObjectWithData: [NSArchiver archivedDataWithRootObject: @[ a, m, ohne]]]; }
+    @catch( NSException *e) { NSLog( @"Text-Stil-Test: Archiv-Ausnahme %@", e); }
+    ROI *a2 = [z count] == 3 ? [z objectAtIndex: 0] : nil, *m2 = [z count] == 3 ? [z objectAtIndex: 1] : nil, *ohne2 = [z count] == 3 ? [z objectAtIndex: 2] : nil;
+    NSFont *f2 = [[a2 valueForKey: @"stanStringAttrib"] objectForKey: NSFontAttributeName];
+    sekhmetGTPruefe( 3, a2.sekhmetTextStil == stil && a2.thickness == 6 && a2.rgbcolor.red == 65535 && [a2.name isEqualToString: @"GT-Test"] && [[f2 familyName] isEqualToString: @"Avenir Next"],
+                     [NSString stringWithFormat: @"Text nach Speichern+Laden: Stil %d (soll %d), Dicke %.0f, Name %@, Schrift %@", a2.sekhmetTextStil, stil, a2.thickness, a2.name, [f2 fontName]]);
+    float l1 = [m MesureLength: NULL], l2 = [m2 MesureLength: NULL];
+    NSPoint p0 = [[[m2 points] firstObject] point], p1 = [[[m2 points] lastObject] point];
+    sekhmetGTPruefe( 4, m2.type == tMesure && [[m2 points] count] == 2 && NSEqualPoints( p0, NSMakePoint( 10, 20)) && NSEqualPoints( p1, NSMakePoint( 110, 70)) && [m2.name isEqualToString: @"GT-Kontrolle"] && fabsf( l1 - l2) < 1e-4,
+                     [NSString stringWithFormat: @"Laenge im selben Archiv dahinter unversehrt: %.4f / %.4f, Punkte %@ %@, Name %@", l1, l2, NSStringFromPoint( p0), NSStringFromPoint( p1), m2.name]);
+    NSFont *f3 = [[ohne2 valueForKey: @"stanStringAttrib"] objectForKey: NSFontAttributeName];
+    BOOL fillOhne = [[ohne valueForKey: @"fill"] boolValue];
+    sekhmetGTPruefe( 5, ohne2.sekhmetTextStil == 0 && [[f3 fontName] isEqualToString: @"Helvetica"] && SekhmetTextStilInsArchiv( 0, fillOhne) == (fillOhne ? 1.0f : 0.0f) && SekhmetTextStilAusArchiv( 1.0f) == 0,
+                     [NSString stringWithFormat: @"Text ohne Stil: Helvetica wie bisher (%@), Archivzahl wie bisher", [f3 fontName]]);
+
+    ROI *k = [[a copy] autorelease];
+    sekhmetGTPruefe( 6, k.sekhmetTextStil == stil && [[[[k valueForKey: @"stanStringAttrib"] objectForKey: NSFontAttributeName] familyName] isEqualToString: @"Avenir Next"],
+                     [NSString stringWithFormat: @"Kopie behaelt den Stil: %d", k.sekhmetTextStil]);
+
+    RGBColor gruen = { 0, 50000, 0};
+    ROI *p1r = [[[ROI alloc] initWithType: tArrow :0.2 :0.2 :NSZeroPoint] autorelease];
+    [p1r setColor: gruen globally: YES];
+    ROI *p2r = [[[ROI alloc] initWithType: tArrow :0.2 :0.2 :NSZeroPoint] autorelease];
+    ROI *p3r = [[[ROI alloc] initWithType: tArrow :0.2 :0.2 :NSZeroPoint] autorelease];
+    BOOL rotation = [[NSUserDefaults standardUserDefaults] boolForKey: @"ROIColorRotation"];
+    sekhmetGTPruefe( 7, p2r.rgbcolor.green == 50000 && p3r.rgbcolor.green == 50000 && p2r.rgbcolor.red == 0 && p3r.rgbcolor.red == 0,
+                     [NSString stringWithFormat: @"neue Pfeile behalten die Pfeilfarbe (Farbrotation %@): %d/%d/%d und %d/%d/%d", rotation ? @"an" : @"aus", p2r.rgbcolor.red, p2r.rgbcolor.green, p2r.rgbcolor.blue, p3r.rgbcolor.red, p3r.rgbcolor.green, p3r.rgbcolor.blue]);
+
+    [DCMView sekhmetDebugTextStilFenster: @{ @"alt": alt, @"altPfeil": altPfeil, @"versuch": @0, @"altPfeilR": altPfeilR ?: [NSNull null]}];
+}
+
+// Steps 8-11 need a 2D viewer (the script opens a study over XML-RPC): the "Text Style" window, driven by calling its actions.
+// Not covered: whether clicks in that window keep the focus in the field (only on a real, unlocked screen).
++ (void) sekhmetDebugTextStilFenster:(NSDictionary*) z
+{
+    ROI *alt = [z objectForKey: @"alt"], *altPfeil = [z objectForKey: @"altPfeil"];
+    id altPfeilR = [z objectForKey: @"altPfeilR"]; if( altPfeilR == [NSNull null]) altPfeilR = nil;
+    ViewerController *vc = [ViewerController frontMostDisplayed2DViewer];
+    int versuch = [[z objectForKey: @"versuch"] intValue];
+    if( vc == nil && versuch < 60)
+    {
+        NSMutableDictionary *n = [[z mutableCopy] autorelease];
+        [n setObject: @(versuch + 1) forKey: @"versuch"];
+        [DCMView performSelector: @selector(sekhmetDebugTextStilFenster:) withObject: n afterDelay: 2];
+        return;
+    }
+    if( vc == nil) sekhmetGTPruefe( 8, NO, @"kein 2D-Viewer offen - Fensterschritte nicht gelaufen");
+    else
+    {
+        DCMView *v = [vc imageView];
+        DCMPix *pix = [v curDCM];
+        [[v window] makeKeyAndOrderFront: nil];
+        ROI *r = [[[ROI alloc] initWithType: tText :pix.pixelSpacingX :pix.pixelSpacingY :[DCMPix originCorrectedAccordingToOrientation: pix]] autorelease];
+        [r setSekhmetTextStil: 0 globally: NO];
+        [r setThickness: 2 globally: NO];
+        RGBColor weiss = { 65535, 65535, 65535};
+        [r setColor: weiss globally: NO];
+        [r setName: @"GT-Fenster"];
+        [r setROIRect: NSMakeRect( pix.pwidth / 2, pix.pheight / 2, 0, 0)];
+        [r setCurView: v];
+        [[v curRoiList] addObject: r];
+        BOOL offen = [v sekhmetTextEdit: r isNew: NO];
+        SekhmetTextEditor *ed = sekhmetTextEditor;
+        [ed stilFensterUmschalten: nil];
+        sekhmetGTPruefe( 8, offen && ed && ed->stilPanel && [ed->stilPanel isVisible] && [ed->stilPanel parentWindow] == [v window],
+                         [NSString stringWithFormat: @"Feld offen %d, Text-Style-Fenster sichtbar %d, Kind des Viewers %d", offen, (int) [ed->stilPanel isVisible], [ed->stilPanel parentWindow] == [v window]]);
+        if( ed)
+        {
+            [ed->familiePopup selectItemAtIndex: 2];
+            [ed->stilKnoepfe setSelected: YES forSegment: 0];
+            [ed stilGewaehlt: ed->familiePopup];
+            [ed->groesseStepper setIntValue: 30];
+            [ed groesseGewaehlt: ed->groesseStepper];
+            [ed farbeGewaehlt: [ed->farbKnoepfe objectAtIndex: 3]];
+            NSFont *ff = [ed->field font];
+            sekhmetGTPruefe( 9, r.sekhmetTextStil == (2 | SekhmetTextStilFett) && r.thickness == 9 && r.rgbcolor.red == 65535 && r.rgbcolor.green < 15000 && [[ff familyName] isEqualToString: @"Avenir Next"] && fabs( [ff pointSize] - 30) < 0.01 && [[ed->groesseText stringValue] isEqualToString: @"30 pt"],
+                             [NSString stringWithFormat: @"nach Avenir/fett/30 pt/rot: Stil %d, Dicke %.0f, Farbe %d/%d/%d, Feldschrift %@ %.0f, Anzeige %@", r.sekhmetTextStil, r.thickness, r.rgbcolor.red, r.rgbcolor.green, r.rgbcolor.blue, [ff fontName], [ff pointSize], [ed->groesseText stringValue]]);
+            NSRect fr = [ed->field frame], bb = [ed->box bounds];
+            NSPoint mitte = sekhmetTextScreenPoint( v, r.rect.origin);
+            sekhmetGTPruefe( 10, fabs( NSMidX( fr) - NSMidX( bb)) < 0.5 && fabs( NSMidX( [ed->panel frame]) - mitte.x) < 1.5,
+                             [NSString stringWithFormat: @"Feld mittig: Feldmitte %.1f / Kastenmitte %.1f, Panelmitte %.1f / Textort %.1f", NSMidX( fr), NSMidX( bb), NSMidX( [ed->panel frame]), mitte.x]);
+            [ed control: ed->field textView: nil doCommandBySelector: @selector(cancelOperation:)];   // Esc
+            sekhmetGTPruefe( 11, sekhmetTextEditor == nil && r.sekhmetTextStil == 0 && r.thickness == 2 && r.rgbcolor.green == 65535 && [[v curRoiList] containsObject: r] && ![ed->stilPanel isVisible],
+                             [NSString stringWithFormat: @"Esc nimmt den Stil zurueck: Editor zu %d, Stil %d, Dicke %.0f, Farbe %d/%d/%d", sekhmetTextEditor == nil, r.sekhmetTextStil, r.thickness, r.rgbcolor.red, r.rgbcolor.green, r.rgbcolor.blue]);
+        }
+        [[v curRoiList] removeObject: r];
+        [v setNeedsDisplay: YES];
+    }
+
+    // restore what was remembered before
+    [alt setSekhmetTextStil: alt.sekhmetTextStil globally: YES];
+    [alt setThickness: alt.thickness globally: YES];
+    [alt setColor: alt.rgbcolor globally: YES];
+    [altPfeil setColor: altPfeil.rgbcolor globally: YES];
+    [ROI saveDefaultSettings];
+    if( altPfeilR == nil) for( NSString *s in @[ @"SekhmetArrowColorR", @"SekhmetArrowColorG", @"SekhmetArrowColorB"]) [[NSUserDefaults standardUserDefaults] removeObjectForKey: s];
+    NSLog( @"Text-Stil-Test fertig: %d FAIL", sekhmetGTFail);
+}
+
 #endif // SEKHVET_TESTHAKEN
 
 @end

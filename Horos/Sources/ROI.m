@@ -42,6 +42,8 @@
 #include <OpenGL/glu.h>
 
 #import "ROI.h"
+#import "SekhmetTextStil.h" // SekhVet Paket GT
+#include "SekhmetTesthaken.h"
 #import "SekhmetSpine.h" // SekhVet
 #import "SekhmetUSKalibrierung.h" // SekhVet Paket BH
 #import "SekhmetUeberlagerung.h" // SekhVet Paket CJ: Ueberlagern
@@ -70,6 +72,12 @@ static BOOL ROITEXTIFSELECTED, ROITEXTNAMEONLY, ROITextIfMouseIsOver, ROIDrawPla
 static BOOL ROIDefaultsLoaded = NO;
 static BOOL splineForROI = NO;
 static BOOL displayCobbAngle = NO;
+
+// SekhVet Paket GT: the style of new texts, and the colour of new arrows (17.12.2026: "dass die Farbe mal gleich bleibt").
+// An arrow no longer takes the next colour of the rotation: it keeps the colour last chosen for an arrow (until then ROIColorR/G/B).
+static int ROITextStil = 0;
+static float ROIArrowColorR, ROIArrowColorG, ROIArrowColorB;
+static BOOL ROIArrowColorSet = NO;
 
 static int globalColorRotationState = 0;   //  for ciclic color management
 
@@ -404,6 +412,13 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 		[[NSUserDefaults standardUserDefaults] setFloat: ROIRegionColorB forKey: @"ROIRegionColorB"];
 		[[NSUserDefaults standardUserDefaults] setFloat: ROIRegionThickness forKey: @"ROIRegionThickness"];
 		[[NSUserDefaults standardUserDefaults] setFloat: ROIArrowThickness forKey: @"ROIArrowThickness"];
+		[[NSUserDefaults standardUserDefaults] setInteger: ROITextStil forKey: @"SekhmetTextStil"]; // SekhVet Paket GT
+		if( ROIArrowColorSet)
+		{
+			[[NSUserDefaults standardUserDefaults] setFloat: ROIArrowColorR forKey: @"SekhmetArrowColorR"];
+			[[NSUserDefaults standardUserDefaults] setFloat: ROIArrowColorG forKey: @"SekhmetArrowColorG"];
+			[[NSUserDefaults standardUserDefaults] setFloat: ROIArrowColorB forKey: @"SekhmetArrowColorB"];
+		}
 	}
 }
 
@@ -430,6 +445,11 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 	ROIRegionColorB = [[NSUserDefaults standardUserDefaults] floatForKey: @"ROIRegionColorB"];
 	ROIRegionThickness = [[NSUserDefaults standardUserDefaults] floatForKey: @"ROIRegionThickness"];
 	ROIArrowThickness = [[NSUserDefaults standardUserDefaults] floatForKey: @"ROIArrowThickness"];
+	ROITextStil = (int) [[NSUserDefaults standardUserDefaults] integerForKey: @"SekhmetTextStil"] & SekhmetTextStilAlles; // SekhVet Paket GT
+	ROIArrowColorSet = [[NSUserDefaults standardUserDefaults] objectForKey: @"SekhmetArrowColorR"] != nil;
+	ROIArrowColorR = [[NSUserDefaults standardUserDefaults] floatForKey: @"SekhmetArrowColorR"];
+	ROIArrowColorG = [[NSUserDefaults standardUserDefaults] floatForKey: @"SekhmetArrowColorG"];
+	ROIArrowColorB = [[NSUserDefaults standardUserDefaults] floatForKey: @"SekhmetArrowColorB"];
 	
 	ROITEXTIFSELECTED = [[NSUserDefaults standardUserDefaults] boolForKey: @"ROITEXTIFSELECTED"];
     ROITextIfMouseIsOver = [NSUserDefaults.standardUserDefaults boolForKey: @"ROITextIfMouseIsOver"];
@@ -707,7 +727,11 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
         
 		needQuartz = [[coder decodeObject] floatValue];
 		thickness = [[coder decodeObject] floatValue];
-		fill = [[coder decodeObject] floatValue];
+		{
+			float f = [[coder decodeObject] floatValue];
+			fill = (f != 0);
+			sekhmetTextStil = (type == tText) ? SekhmetTextStilAusArchiv( f) : 0; // SekhVet Paket GT: the style travels in the unused fill number
+		}
 		opacity = [[coder decodeObject] floatValue];
 		color.red = [[coder decodeObject] floatValue];
 		color.green = [[coder decodeObject] floatValue];
@@ -886,10 +910,7 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 		textArray = [[NSMutableArray arrayWithCapacity: 10] retain];
 		
         // init fonts for use with strings
-        NSFont * font =[NSFont fontWithName:@"Helvetica" size: 12.0 + thickness*2];
-        stanStringAttrib = [[NSMutableDictionary dictionary] retain];
-        [stanStringAttrib setObject:font forKey:NSFontAttributeName];
-        [stanStringAttrib setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
+        stanStringAttrib = [SekhmetTextAttribute( sekhmetTextStil, 12.0 + thickness*2) retain]; // SekhVet Paket GT: Helvetica unless the text has a style
 		
 		[self reduceTextureIfPossible];
     }
@@ -923,6 +944,7 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 	c->needQuartz = needQuartz;
 	c->thickness = thickness;
 	c->fill = fill;
+	c->sekhmetTextStil = sekhmetTextStil; // SekhVet Paket GT
 	c->opacity = opacity;
 	c->color = color;
 	c->name = [name copy];
@@ -1004,10 +1026,7 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 	c->textArray = [[NSMutableArray arrayWithCapacity: 10] retain];
 	
 	// init fonts for use with strings
-	NSFont * font =[NSFont fontWithName:@"Helvetica" size: 12.0 + c->thickness*2];
-	c->stanStringAttrib = [[NSMutableDictionary dictionary] retain];
-	[c->stanStringAttrib setObject:font forKey:NSFontAttributeName];
-	[c->stanStringAttrib setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
+	c->stanStringAttrib = [SekhmetTextAttribute( c->sekhmetTextStil, 12.0 + c->thickness*2) retain]; // SekhVet Paket GT
 	
 	[c reduceTextureIfPossible];
 	
@@ -1026,7 +1045,13 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
     [coder encodeObject:[NSNumber numberWithFloat:type]]; 
     [coder encodeObject:[NSNumber numberWithFloat:needQuartz]];
 	[coder encodeObject:[NSNumber numberWithFloat:thickness]];
-	[coder encodeObject:[NSNumber numberWithFloat:fill]];
+	{
+		int stil = (type == tText) ? sekhmetTextStil : 0; // SekhVet Paket GT: no new field, the archive layout stays that of every earlier version
+#if SEKHVET_TESTHAKEN
+		if( sekhvetTesthaken( "SEKHVET_TEXT_STIL_KNOCKOUT")) stil = 0;
+#endif
+		[coder encodeObject:[NSNumber numberWithFloat: SekhmetTextStilInsArchiv( stil, fill)]];
+	}
 	[coder encodeObject:[NSNumber numberWithFloat:opacity]];
 	[coder encodeObject:[NSNumber numberWithFloat:color.red]];
 	[coder encodeObject:[NSNumber numberWithFloat:color.green]];
@@ -1465,7 +1490,13 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 		
 		opacity = ROIOpacity;
         
-        if ([[NSUserDefaults standardUserDefaults] boolForKey: @"ROIColorRotation"] == YES)
+        if( type == tArrow) // SekhVet Paket GT: an arrow keeps the colour last chosen for an arrow, no rotation
+        {
+            color.red = ROIArrowColorSet ? ROIArrowColorR : ROIColorR;
+            color.green = ROIArrowColorSet ? ROIArrowColorG : ROIColorG;
+            color.blue = ROIArrowColorSet ? ROIArrowColorB : ROIColorB;
+        }
+        else if ([[NSUserDefaults standardUserDefaults] boolForKey: @"ROIColorRotation"] == YES)
         {
             color = colorRotationTable[globalColorRotationState++ % 10];
         }
@@ -1493,10 +1524,8 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 		if( type == tText)
 		{
 			// init fonts for use with strings
-			NSFont * font =[NSFont fontWithName:@"Helvetica" size:12.0 + thickness*2];
-			stanStringAttrib = [[NSMutableDictionary dictionary] retain];
-			[stanStringAttrib setObject:font forKey:NSFontAttributeName];
-			[stanStringAttrib setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
+			sekhmetTextStil = ROITextStil; // SekhVet Paket GT: a new text takes the style last chosen
+			stanStringAttrib = [SekhmetTextAttribute( sekhmetTextStil, 12.0 + thickness*2) retain];
 			
 			self.name = NSLocalizedString( @"Double-Click to edit", nil);	// Recompute the texture
 			
@@ -3811,6 +3840,16 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 			ROIRegionColorB = color.blue;	//[[NSUserDefaults standardUserDefaults] setFloat:color.blue forKey:@"ROIRegionColorB"];
 		}
 	}
+	else if( type == tArrow) // SekhVet Paket GT: remembered for the next arrow
+	{
+		if( g)
+		{
+			ROIArrowColorR = color.red;
+			ROIArrowColorG = color.green;
+			ROIArrowColorB = color.blue;
+			ROIArrowColorSet = YES;
+		}
+	}
 	else if( type == tLayerROI)
 	{
 		if(!canColorizeLayer) return;
@@ -3833,6 +3872,27 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 - (void) setThickness:(float) a
 {
 	[self setThickness: a globally: YES];
+}
+
+// SekhVet Paket GT
++ (int) sekhmetStandardTextStil
+{
+	return ROITextStil;
+}
+
+- (int) sekhmetTextStil
+{
+	return sekhmetTextStil;
+}
+
+- (void) setSekhmetTextStil:(int) stil globally:(BOOL) g
+{
+	if( type != tText) return;
+	sekhmetTextStil = stil & SekhmetTextStilAlles;
+	if( g) ROITextStil = sekhmetTextStil;
+	[stanStringAttrib release];
+	stanStringAttrib = [SekhmetTextAttribute( sekhmetTextStil, 12.0 + thickness*2) retain];
+	self.name = name; // recomputes the texture and the size
 }
 
 - (void) setThickness:(float) a globally: (BOOL) g
@@ -3862,10 +3922,7 @@ int spline( NSPoint *Pt, int tot, NSPoint **newPt, long **correspondingSegmentPt
 		[stanStringAttrib release];
 		
 		// init fonts for use with strings
-		NSFont * font =[NSFont fontWithName:@"Helvetica" size: 12.0 + thickness*2];
-		stanStringAttrib = [[NSMutableDictionary dictionary] retain];
-		[stanStringAttrib setObject:font forKey:NSFontAttributeName];
-		[stanStringAttrib setObject:[NSColor whiteColor] forKey:NSForegroundColorAttributeName];
+		stanStringAttrib = [SekhmetTextAttribute( sekhmetTextStil, 12.0 + thickness*2) retain]; // SekhVet Paket GT
 		
         [stringTexA release];   stringTexA = nil;
         [stringTexB release];   stringTexB = nil;

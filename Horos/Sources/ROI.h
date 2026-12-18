@@ -176,6 +176,8 @@ enum
     BOOL            hidden;
     
 	StringTexture *stringTexA, *stringTexB, *stringTexC;
+    
+    int             sekhmetTextStil;   // SekhVet Paket GT: font family, bold, italic, underline of a tText (SekhmetTextStil.h)
 }
 
 @property NSPoint imageOrigin;
@@ -198,6 +200,9 @@ enum
 @property(assign, nonatomic) DCMView *curView;  // The DCMView associated to this ROI
 @property float mousePosMeasure;
 @property(readonly) NSData *data;
+@property(readonly) int sekhmetTextStil;   // SekhVet Paket GT, see SekhmetTextStil.h
+- (void) setSekhmetTextStil:(int) stil globally:(BOOL) g;   // tText only; g = also the default for new texts
++ (int) sekhmetStandardTextStil;
 @property(nonatomic, setter=setColor:) RGBColor rgbcolor;
 @property(nonatomic) float thickness;
 @property(retain) ROI *parentROI;

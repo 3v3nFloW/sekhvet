@@ -3012,6 +3012,33 @@ static BOOL initialized = NO;
                 
                 
                 
+                // SekhVet 1.2.1 (Paket GP): ask about Protected Mode BEFORE the plugins load. Until 1.2 the PluginManager (and with it
+                // every plugin and its approval question) loaded first, so Protected Mode never kept a crashing plugin out.
+                {
+                    NSString* loadingPath = [[DicomDatabase defaultBaseDirPath] stringByAppendingPathComponent:@"Loading"];
+                    
+                    if( [[NSUserDefaults standardUserDefaults] boolForKey: @"hideListenerError"] == NO && [[NSFileManager defaultManager] fileExistsAtPath: loadingPath])
+                    {
+                        int result;
+                        const char *testAntwort = sekhvetTesthaken( "SEKHVET_ABSTURZ_ANTWORT"); // headless tests: "protected" or "normal"
+                        if( testAntwort)
+                            result = (strcmp( testAntwort, "protected") == 0) ? NSAlertAlternateReturn : NSAlertDefaultReturn;
+                        else
+                            result = NSRunInformationalAlertPanel(NSLocalizedString(@"SekhVet crashed during last startup", nil), NSLocalizedString(@"Previous crash is maybe related to a corrupt database or corrupted images.\r\rShould I run SekhVet in Protected Mode (recommended) (no images displayed)? To allow you to delete the crashing/corrupted images/studies.\r\rOr Should I rebuild the local database? All albums, comments and status will be lost.", nil), NSLocalizedString(@"Continue normally",nil), NSLocalizedString(@"Protected Mode",nil), NSLocalizedString(@"Rebuild Database",nil));
+                        
+                        if( result == NSAlertOtherReturn)
+                        {
+                            NEEDTOREBUILD = YES;
+                            COMPLETEREBUILD = YES;
+                        }
+                        if( result == NSAlertAlternateReturn)
+                        {
+                            [DCMPix setRunOsiriXInProtectedMode: YES];
+                            NSLog( @"Protected mode chosen after a crashed startup: plugins are not loaded.");
+                        }
+                    }
+                }
+                
                 pluginManager = [[PluginManager alloc] init];
                 
 				//Add Endoscopy LUT, WL/WW, shading to existing prefs
@@ -3125,20 +3152,7 @@ static BOOL initialized = NO;
 				
 				NSString* path = [[DicomDatabase defaultBaseDirPath] stringByAppendingPathComponent:@"Loading"];
                 
-                if( [[NSUserDefaults standardUserDefaults] boolForKey: @"hideListenerError"] == NO)
-                {
-                    if( [[NSFileManager defaultManager] fileExistsAtPath: path])
-                    {
-                        int result = NSRunInformationalAlertPanel(NSLocalizedString(@"SekhVet crashed during last startup", nil), NSLocalizedString(@"Previous crash is maybe related to a corrupt database or corrupted images.\r\rShould I run SekhVet in Protected Mode (recommended) (no images displayed)? To allow you to delete the crashing/corrupted images/studies.\r\rOr Should I rebuild the local database? All albums, comments and status will be lost.", nil), NSLocalizedString(@"Continue normally",nil), NSLocalizedString(@"Protected Mode",nil), NSLocalizedString(@"Rebuild Database",nil));
-                        
-                        if( result == NSAlertOtherReturn)
-                        {
-                            NEEDTOREBUILD = YES;
-                            COMPLETEREBUILD = YES;
-                        }
-                        if( result == NSAlertAlternateReturn) [DCMPix setRunOsiriXInProtectedMode: YES];
-                    }
-                }
+                // SekhVet 1.2.1 (Paket GP): the question after a crashed startup now comes before the plugins load, see above.
                 
                 [path writeToFile:path atomically:NO encoding: NSUTF8StringEncoding error: nil];
 				
@@ -3615,10 +3629,11 @@ static void sekhmetRotateFrames( NSArray *ordered)
 - (void) sekhmetDebugManuals // SekhVet Paket EM: SEKHVET_MANUAL_TEST=1 - menu entries and the copies, without opening Preview
 {
     for( NSMenuItem *top in [[NSApp mainMenu] itemArray])
-        for( NSMenuItem *mi in [[top submenu] itemArray])
-            if( [mi action] == @selector(sekhmetOpenManual:))
-                NSLog( @"SekhVet Manual-Test: Menue \"%@\" > \"%@\" (tag %ld, Ziel %@)%@", [top title], [mi title], (long) [mi tag], [mi target] ? NSStringFromClass( [[mi target] class]) : @"Responder-Kette",
-                      [[NSApp helpMenu] isEqual: [top submenu]] ? @" [NSApp helpMenu]" : @"");
+        for( NSMenuItem *zwischen in [[top submenu] itemArray])   // SekhVet Paket GV: the manuals sit in Vet Tools > Help & About
+            for( NSMenuItem *mi in [zwischen submenu] ? [[zwischen submenu] itemArray] : @[ zwischen])
+                if( [mi action] == @selector(sekhmetOpenManual:))
+                    NSLog( @"SekhVet Manual-Test: Menue \"%@\" > %@\"%@\" (tag %ld, Ziel %@)%@", [top title], [zwischen submenu] ? [NSString stringWithFormat: @"\"%@\" > ", [zwischen title]] : @"", [mi title], (long) [mi tag], [mi target] ? NSStringFromClass( [[mi target] class]) : @"Responder-Kette",
+                          [[NSApp helpMenu] isEqual: [top submenu]] ? @" [NSApp helpMenu]" : @"");
     for( int de = 0; de < 2; de++)
     {
         NSString *p = [self sekhmetManualCopy: de == 1];
@@ -3637,6 +3652,15 @@ static void sekhmetRotateFrames( NSArray *ordered)
 // applicationWillFinishLaunching, and sekhmetInstallMenu only hangs the finished submenu into it.
 static NSMenuItem *gSekhVetToolsItem = nil;
 
+// SekhVet Paket GV: group heading in the Vet Tools menu (macOS 14+: real section header, before: a disabled entry)
+static NSMenuItem* sekhmetMenuUeberschrift( NSString *titel)
+{
+    if( @available( macOS 14.0, *)) return [NSMenuItem sectionHeaderWithTitle: titel];
+    NSMenuItem *it = [[NSMenuItem alloc] initWithTitle: titel action: nil keyEquivalent: @""];
+    [it setEnabled: NO];
+    return it;
+}
+
 - (void) sekhmetReserveMenu
 {
     NSMenu *main = [NSApp mainMenu];
@@ -3648,57 +3672,83 @@ static NSMenuItem *gSekhVetToolsItem = nil;
 
 - (void) sekhmetInstallMenu
 {
+    // SekhVet Paket GV (1.2.1): the menu had ~37 entries on one level. Now groups with headings (Image & View, Measure,
+    // Data, Report) and the rarely used entries in submenus (Hip, DICOMweb, Import, Help & About). Titles, actions,
+    // targets, tags and shortcuts are unchanged; shortcuts work from submenus as well.
     NSMenu *sek = [[NSMenu alloc] initWithTitle: NSLocalizedString( @"Vet Tools", nil)]; // Paket F: App-Menue heisst SekhVet, darum eigener Name
+    NSMenu* (^untermenue)( NSString*) = ^NSMenu*( NSString *titel) {
+        NSMenuItem *it = [sek addItemWithTitle: titel action: nil keyEquivalent: @""];
+        NSMenu *m = [[NSMenu alloc] initWithTitle: titel];
+        [it setSubmenu: m];
+        return m;
+    };
+    // --- Image & View
+    [sek addItem: sekhmetMenuUeberschrift( NSLocalizedString( @"Image & View", nil))];
     [[sek addItemWithTitle: NSLocalizedString( @"Hanging Protocol…", nil) action: @selector(sekhmetShowOrientationPanel:) keyEquivalent: @""] setTarget: self];
-    [[sek addItemWithTitle: NSLocalizedString( @"Window Presets (WL/WW)…", nil) action: @selector(sekhmetShowWindowingPanel:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket AE
     [[sek addItemWithTitle: NSLocalizedString( @"Opening Protocols (which series open)…", nil) action: @selector(sekhmetShowOpeningPanel:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket AU
-    [[sek addItemWithTitle: NSLocalizedString( @"Apply Hanging Protocol to Open Viewers", nil) action: @selector(sekhmetApplyOrientation:) keyEquivalent: @""] setTarget: self];
+    [[sek addItemWithTitle: NSLocalizedString( @"Window Presets (WL/WW)…", nil) action: @selector(sekhmetShowWindowingPanel:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket AE
     [[sek addItemWithTitle: NSLocalizedString( @"Display (Screen Area, Annotations, MPR)…", nil) action: @selector(sekhmetShowDisplayPanel:) keyEquivalent: @""] setTarget: self];
-    { NSMenuItem *mi = [sek addItemWithTitle: NSLocalizedString( @"Show Hidden Toolbar Buttons", nil) action: @selector(sekhmetToolbarMore:) keyEquivalent: @"t"]; // SekhVet Paket EP: Opt-Cmd-T
-      [mi setKeyEquivalentModifierMask: NSEventModifierFlagCommand | NSEventModifierFlagOption]; [mi setTarget: self]; }
-    [DCMView sekhmetTextInstallShortcutInMenu: sek target: self]; // SekhVet Paket FR: Cmd-T = Add Text Annotation, Tile 2D -> Ctrl-Cmd-T
-    [SekhmetScreenshot installiereMenue: sek target: self]; // SekhVet Paket FV: Ctrl-Cmd-3 / Ctrl-Cmd-4
+    [[sek addItemWithTitle: NSLocalizedString( @"Apply Hanging Protocol to Open Viewers", nil) action: @selector(sekhmetApplyOrientation:) keyEquivalent: @""] setTarget: self];
     [[sek addItemWithTitle: NSLocalizedString( @"Swap / Rotate Windows (MPR with their 2D series, else 2D series)", nil) action: @selector(sekhmetSwapMPRWindows:) keyEquivalent: @"h"] setTarget: self]; // SekhVet Paket BW-2: Cmd-H
     // SekhVet Paket BW-2: Cmd-H belongs to the window swap (documented in the manual, 5.17) -- "Hide SekhVet" (MainMenu.xib) gives up the shortcut, "Hide Others" (Opt-Cmd-H) stays
     NSMenuItem *appItem = [[[NSApp mainMenu] itemArray] firstObject];
     for( NSMenuItem *mi in [[appItem submenu] itemArray])
         if( [mi action] == @selector(hide:) && [[mi keyEquivalent] isEqualToString: @"h"] && ([mi keyEquivalentModifierMask] & NSEventModifierFlagOption) == 0)
             [mi setKeyEquivalent: @""];
+    [DCMView sekhmetTextInstallShortcutInMenu: sek target: self]; // SekhVet Paket FR: Cmd-T = Add Text Annotation, Tile 2D -> Ctrl-Cmd-T
+    [SekhmetScreenshot installiereMenue: sek target: self]; // SekhVet Paket FV: Ctrl-Cmd-3 / Ctrl-Cmd-4
+    { NSMenuItem *mi = [sek addItemWithTitle: NSLocalizedString( @"Show Hidden Toolbar Buttons", nil) action: @selector(sekhmetToolbarMore:) keyEquivalent: @"t"]; // SekhVet Paket EP: Opt-Cmd-T
+      [mi setKeyEquivalentModifierMask: NSEventModifierFlagCommand | NSEventModifierFlagOption]; [mi setTarget: self]; }
+    // --- Measure
+    [sek addItem: [NSMenuItem separatorItem]];
+    [sek addItem: sekhmetMenuUeberschrift( NSLocalizedString( @"Measure", nil))];
     [[sek addItemWithTitle: NSLocalizedString( @"Spine Labeling…", nil) action: @selector(sekhmetShowSpine:) keyEquivalent: @""] setTarget: self];
-    [[sek addItemWithTitle: NSLocalizedString( @"Norberg Angle (Hip Dysplasia) — Place / Reset", nil) action: @selector(sekhmetNorberg:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket U
-    [[sek addItemWithTitle: NSLocalizedString( @"Delete Norberg Measurement", nil) action: @selector(sekhmetNorbergDelete:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket W
-    [[sek addItemWithTitle: NSLocalizedString( @"Distraction Index (PennHIP) — Place / Reset", nil) action: @selector(sekhmetDI:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BD
-    [[sek addItemWithTitle: NSLocalizedString( @"Delete Distraction Index", nil) action: @selector(sekhmetDIDelete:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BD
-    [[sek addItemWithTitle: NSLocalizedString( @"Hip Measurement: Exchange Sides R ↔ L", nil) action: @selector(sekhmetHipSwapSides:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket CS
-    NSMenuItem *diRisk = [sek addItemWithTitle: NSLocalizedString( @"Show DI Risk Level (< 0.30 low · 0.30–0.70 moderate · > 0.70 high)", nil) action: @selector(sekhmetDIRiskToggle:) keyEquivalent: @""]; // SekhVet Paket BE
+    NSMenu *huefte = untermenue( NSLocalizedString( @"Hip Dysplasia", nil));
+    [[huefte addItemWithTitle: NSLocalizedString( @"Norberg Angle (Hip Dysplasia) — Place / Reset", nil) action: @selector(sekhmetNorberg:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket U
+    [[huefte addItemWithTitle: NSLocalizedString( @"Delete Norberg Measurement", nil) action: @selector(sekhmetNorbergDelete:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket W
+    [[huefte addItemWithTitle: NSLocalizedString( @"Distraction Index (PennHIP) — Place / Reset", nil) action: @selector(sekhmetDI:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BD
+    [[huefte addItemWithTitle: NSLocalizedString( @"Delete Distraction Index", nil) action: @selector(sekhmetDIDelete:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BD
+    [[huefte addItemWithTitle: NSLocalizedString( @"Hip Measurement: Exchange Sides R ↔ L", nil) action: @selector(sekhmetHipSwapSides:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket CS
+    [huefte addItem: [NSMenuItem separatorItem]];
+    NSMenuItem *diRisk = [huefte addItemWithTitle: NSLocalizedString( @"Show DI Risk Level (< 0.30 low · 0.30–0.70 moderate · > 0.70 high)", nil) action: @selector(sekhmetDIRiskToggle:) keyEquivalent: @""]; // SekhVet Paket BE
     [diRisk setTarget: self];
     [diRisk setState: [SekhmetNorberg showsRisk] ? NSControlStateValueOn : NSControlStateValueOff];
+    // --- Data
     [sek addItem: [NSMenuItem separatorItem]];
-    [[sek addItemWithTitle: NSLocalizedString( @"DICOMweb Query (QIDO-RS / WADO-RS)…", nil) action: @selector(sekhmetShowDICOMweb:) keyEquivalent: @""] setTarget: self];
-    [[sek addItemWithTitle: NSLocalizedString( @"DICOMweb: Query Selected Patient…", nil) action: @selector(sekhmetQueryPatientDICOMweb:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket GC
-    [[sek addItemWithTitle: NSLocalizedString( @"Import Image / PDF as DICOM…", nil) action: @selector(sekhmetShowImport:) keyEquivalent: @""] setTarget: self];
-    [[sek addItemWithTitle: NSLocalizedString( @"Import from Other Databases (Horos, OsiriX …)…", nil) action: @selector(sekhmetShowOtherDatabases:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BZ
-    [[sek addItemWithTitle: NSLocalizedString( @"Import Settings from Horos / OsiriX…", nil) action: @selector(sekhmetShowSettingsImport:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket EI
+    [sek addItem: sekhmetMenuUeberschrift( NSLocalizedString( @"Data", nil))];
+    NSMenu *web = untermenue( NSLocalizedString( @"DICOMweb", nil));
+    [[web addItemWithTitle: NSLocalizedString( @"DICOMweb Query (QIDO-RS / WADO-RS)…", nil) action: @selector(sekhmetShowDICOMweb:) keyEquivalent: @""] setTarget: self];
+    [[web addItemWithTitle: NSLocalizedString( @"DICOMweb: Query Selected Patient…", nil) action: @selector(sekhmetQueryPatientDICOMweb:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket GC
+    [web addItem: [SekhmetDICOMweb sendMenuItemWithTitle: NSLocalizedString( @"Send Selected Studies via DICOMweb", nil)]]; // SekhVet Paket CH: je Knoten ein Eintrag
+    NSMenu *imp = untermenue( NSLocalizedString( @"Import", nil));
+    [[imp addItemWithTitle: NSLocalizedString( @"Import Image / PDF as DICOM…", nil) action: @selector(sekhmetShowImport:) keyEquivalent: @""] setTarget: self];
+    [[imp addItemWithTitle: NSLocalizedString( @"Import from Other Databases (Horos, OsiriX …)…", nil) action: @selector(sekhmetShowOtherDatabases:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket BZ
+    [[imp addItemWithTitle: NSLocalizedString( @"Import Settings from Horos / OsiriX…", nil) action: @selector(sekhmetShowSettingsImport:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket EI
     [[sek addItemWithTitle: NSLocalizedString( @"Archive Studies to ZIP…", nil) action: @selector(sekhmetShowArchiveExport:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket ER
-    [[sek addItemWithTitle: NSLocalizedString( @"Teaching Case Browser…", nil) action: @selector(zeige:) keyEquivalent: @""] setTarget: [SekhmetLehrfallBrowser class]]; // SekhVet Paket FL
     [[sek addItemWithTitle: NSLocalizedString( @"New Study Database from Folder…", nil) action: @selector(sekhmetNewStudyDatabase:) keyEquivalent: @""] setTarget: self]; // SekhVet Paket DR
-    [sek addItem: [SekhmetDICOMweb sendMenuItemWithTitle: NSLocalizedString( @"Send Selected Studies via DICOMweb", nil)]]; // SekhVet Paket CH: je Knoten ein Eintrag
+    [[sek addItemWithTitle: NSLocalizedString( @"Teaching Case Browser…", nil) action: @selector(zeige:) keyEquivalent: @""] setTarget: [SekhmetLehrfallBrowser class]]; // SekhVet Paket FL
     [sek addItemWithTitle: NSLocalizedString( @"Rename Patient (DICOM)…", nil) action: @selector(sekhmetRenamePatient:) keyEquivalent: @""]; // SekhVet Paket BC: Ziel nil = Datenbankfenster ueber die Responder-Kette
+    // --- Report
+    [sek addItem: [NSMenuItem separatorItem]];
+    [sek addItem: sekhmetMenuUeberschrift( NSLocalizedString( @"Report", nil))];
     [sek addItemWithTitle: NSLocalizedString( @"Send / File Report…", nil) action: @selector(sekhmetSendReport:) keyEquivalent: @""]; // SekhVet Paket EV: Ziel nil = Datenbankfenster
     [[sek addItemWithTitle: NSLocalizedString( @"Report Sending Settings (Practices, Folders, Texts)…", nil) action: @selector(showSettings:) keyEquivalent: @""] setTarget: [SekhmetBefundVersand class]]; // SekhVet Paket EV
     [[sek addItemWithTitle: NSLocalizedString( @"Monthly Billing (Excel / Numbers)…", nil) action: @selector(showBillingExport:) keyEquivalent: @""] setTarget: [SekhmetBefundVersand class]]; // SekhVet Paket EY
+    // --- Settings, help
     [sek addItem: [NSMenuItem separatorItem]]; // SekhVet Paket DZ: Vet-Einstellungen sichern, exportieren, in der Praxis verteilen
     NSMenuItem *vetSettings = [sek addItemWithTitle: NSLocalizedString( @"Vet Settings", nil) action: nil keyEquivalent: @""];
     [vetSettings setSubmenu: [SekhmetEinstellungen menu]];
-    [sek addItem: [NSMenuItem separatorItem]]; // SekhVet Paket F
-    NSMenuItem *manEN = [sek addItemWithTitle: NSLocalizedString( @"SekhVet Manual (English)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
+    NSMenu *hilfe = untermenue( NSLocalizedString( @"Help & About", nil));
+    NSMenuItem *manEN = [hilfe addItemWithTitle: NSLocalizedString( @"SekhVet Manual (English)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
     [manEN setTarget: self]; [manEN setTag: 0];
-    NSMenuItem *manDE = [sek addItemWithTitle: NSLocalizedString( @"SekhVet Manual (German)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
+    NSMenuItem *manDE = [hilfe addItemWithTitle: NSLocalizedString( @"SekhVet Manual (German)", nil) action: @selector(sekhmetOpenManual:) keyEquivalent: @""]; // SekhVet Paket EM
     [manDE setTarget: self]; [manDE setTag: 1];
-    [[sek addItemWithTitle: NSLocalizedString( @"Send Feedback…", nil) action: @selector(feedback:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]]; // SekhVet Paket AZ
-    [[sek addItemWithTitle: NSLocalizedString( @"Contribute to SekhVet…", nil) action: @selector(donate:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
-    [[sek addItemWithTitle: NSLocalizedString( @"Dictate with VoiceInk (partner link)…", nil) action: @selector(voiceInk:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
-    [[sek addItemWithTitle: NSLocalizedString( @"About SekhVet…", nil) action: @selector(about:) keyEquivalent: @""] setTarget: self];
+    [hilfe addItem: [NSMenuItem separatorItem]];
+    [[hilfe addItemWithTitle: NSLocalizedString( @"Send Feedback…", nil) action: @selector(feedback:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]]; // SekhVet Paket AZ
+    [[hilfe addItemWithTitle: NSLocalizedString( @"Contribute to SekhVet…", nil) action: @selector(donate:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
+    [[hilfe addItemWithTitle: NSLocalizedString( @"Dictate with VoiceInk (partner link)…", nil) action: @selector(voiceInk:) keyEquivalent: @""] setTarget: [SekhmetAbout shared]];
+    [hilfe addItem: [NSMenuItem separatorItem]];
+    [[hilfe addItemWithTitle: NSLocalizedString( @"About SekhVet…", nil) action: @selector(about:) keyEquivalent: @""] setTarget: self];
     NSMenu *main = [NSApp mainMenu];
     if( gSekhVetToolsItem && [main indexOfItem: gSekhVetToolsItem] >= 0) // SekhVet Paket GG: reserved before launch
         [gSekhVetToolsItem setSubmenu: sek];
@@ -3783,6 +3833,7 @@ static NSMenuItem *gSekhVetToolsItem = nil;
     if( sekhvetTesthaken( "SEKHVET_DICOMWEB_PATIENT_TEST")) [[SekhmetDICOMweb shared] performSelector: @selector(debugPatientFromEnvironment) withObject: nil afterDelay: 20]; // SekhVet Paket GC
     if( sekhvetTesthaken( "SEKHVET_ARBEITSPLATZ_TEST")) [SekhmetDisplayPanel performSelector: @selector(debugWorkplaceFromEnvironment) withObject: nil afterDelay: 10]; // SekhVet Paket EE
     if( sekhvetTesthaken( "SEKHVET_2D_OFFSET_TEST")) [ViewerController performSelector: NSSelectorFromString( @"sekhmetDebug2DOffsetSync") withObject: nil afterDelay: 40]; // SekhVet Paket EZ
+    if( sekhvetTesthaken( "SEKHVET_TEXT_STIL_TEST")) [DCMView performSelector: NSSelectorFromString( @"sekhmetDebugTextStil") withObject: nil afterDelay: 15]; // SekhVet Paket GT
 #endif // SEKHVET_TESTHAKEN
 }
 

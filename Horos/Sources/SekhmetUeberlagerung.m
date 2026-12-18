@@ -680,7 +680,8 @@ static double svDeckung( NSDictionary *s, NSDictionary *bezug)
     [desc appendFormat: @" %@", info[ @"desc"] ?: @""];
     if( [info[ @"bodypart"] length]) [desc appendFormat: @" %@", info[ @"bodypart"]];
     // SekhVet Paket CS: kernel on its own, so that a body part is not taken for a kernel
-    NSDictionary *regel = [SekhmetWindowing ruleForModality: info[ @"modality"] kernel: info[ @"kernel"] description: desc];
+    // SekhVet Paket GN: the window shown -- lung only for a series named lung
+    NSDictionary *regel = [SekhmetWindowing ruleForModality: info[ @"modality"] kernel: info[ @"kernel"] description: desc seriesName: info[ @"desc"] ?: @""];
     if( regel[ @"ww"] && [regel[ @"ww"] floatValue] > 0) return @{ @"wl": @( [regel[ @"wl"] floatValue]), @"ww": @( [regel[ @"ww"] floatValue]) };
     if( p && p.savedWW > 0) return @{ @"wl": @( p.savedWL), @"ww": @( p.savedWW) };
     return nil;
